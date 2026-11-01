@@ -1,0 +1,450 @@
+# Généré par cloud-api/scripts/export_openapi.py — ne pas modifier à la main.
+# Toute modification passe par une PR approuvée par P1, P2 et P3.
+openapi: 3.1.0
+info:
+  title: Alerts API
+  description: Reçoit les alertes des nœuds fog, stocke les photos dans MinIO et les métadonnées dans
+    PostgreSQL, et les expose au tableau de bord.
+  version: 1.0.0
+paths:
+  /alerts:
+    get:
+      tags:
+      - alerts
+      summary: Lister les alertes, plus récentes d'abord
+      operationId: list_alerts_alerts_get
+      parameters:
+      - name: site
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Site
+      - name: camera_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Camera Id
+      - name: label
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Label
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: To
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertListOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - alerts
+      summary: Recevoir un événement (même corps que le message MQTT)
+      operationId: create_alert_alerts_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertEventIn'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestOut'
+        '200':
+          description: event_id déjà reçu, ignoré
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /alerts/{event_id}:
+    get:
+      tags:
+      - alerts
+      summary: Une alerte
+      operationId: get_alert_alerts__event_id__get
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Event Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertOut'
+        '404':
+          description: Alerte inconnue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /alerts/{event_id}/photo:
+    get:
+      tags:
+      - alerts
+      summary: La photo JPEG de l'alerte
+      operationId: get_alert_photo_alerts__event_id__photo_get
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Event Id
+      responses:
+        '200':
+          description: Photo (stockage sans lien)
+          content:
+            image/jpeg: {}
+        '404':
+          description: Alerte inconnue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+        '307':
+          description: Redirection vers un lien MinIO de courte durée
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /health:
+    get:
+      tags:
+      - operations
+      summary: Vivacité (sonde liveness)
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthOut'
+  /health/ready:
+    get:
+      tags:
+      - operations
+      summary: 'Disponibilité : PostgreSQL et MinIO joignables (sonde readiness)'
+      operationId: ready_health_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthOut'
+        '503':
+          description: Une dépendance est injoignable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorOut'
+  /metrics:
+    get:
+      tags:
+      - operations
+      summary: Métriques Prometheus
+      operationId: metrics_metrics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/plain: {}
+components:
+  schemas:
+    AlertEventIn:
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+          title: Schema Version
+        event_id:
+          type: string
+          format: uuid
+          title: Event Id
+        site:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          title: Site
+        camera_id:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          title: Camera Id
+        fog_node:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          title: Fog Node
+        label:
+          type: string
+          enum:
+          - person
+          - car
+          - truck
+          - motorcycle
+          - bus
+          title: Label
+        confidence:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Confidence
+        bbox:
+          items:
+            type: integer
+            minimum: 0.0
+          type: array
+          maxItems: 4
+          minItems: 4
+          title: Bbox
+        detected_at:
+          type: string
+          format: date-time
+          title: Detected At
+        photo_jpeg_base64:
+          type: string
+          maxLength: 204800
+          minLength: 4
+          title: Photo Jpeg Base64
+      additionalProperties: false
+      type: object
+      required:
+      - schema_version
+      - event_id
+      - site
+      - camera_id
+      - fog_node
+      - label
+      - confidence
+      - bbox
+      - detected_at
+      - photo_jpeg_base64
+      title: AlertEventIn
+      example:
+        bbox:
+        - 120
+        - 80
+        - 340
+        - 460
+        camera_id: cam-01
+        confidence: 0.87
+        detected_at: '2026-11-01T12:25:03Z'
+        event_id: 7b0f6f0e-5f5b-4f0e-9a3e-1c2d3e4f5a6b
+        fog_node: fog-1
+        label: person
+        photo_jpeg_base64: /9j/4AAQSkZJRg...
+        schema_version: 1
+        site: parking-nord
+    AlertListOut:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AlertOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: AlertListOut
+    AlertOut:
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          title: Event Id
+        site:
+          type: string
+          title: Site
+        camera_id:
+          type: string
+          title: Camera Id
+        fog_node:
+          type: string
+          title: Fog Node
+        label:
+          type: string
+          title: Label
+        confidence:
+          type: number
+          title: Confidence
+        bbox:
+          items:
+            type: integer
+          type: array
+          title: Bbox
+        detected_at:
+          type: string
+          format: date-time
+          title: Detected At
+        received_at:
+          type: string
+          format: date-time
+          title: Received At
+        photo_url:
+          type: string
+          title: Photo Url
+      type: object
+      required:
+      - event_id
+      - site
+      - camera_id
+      - fog_node
+      - label
+      - confidence
+      - bbox
+      - detected_at
+      - received_at
+      - photo_url
+      title: AlertOut
+    ErrorOut:
+      properties:
+        detail:
+          type: string
+          title: Detail
+      type: object
+      required:
+      - detail
+      title: ErrorOut
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HealthOut:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+      type: object
+      required:
+      - status
+      title: HealthOut
+    IngestOut:
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          title: Event Id
+        status:
+          type: string
+          enum:
+          - stored
+          - duplicate
+          title: Status
+      type: object
+      required:
+      - event_id
+      - status
+      title: IngestOut
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError

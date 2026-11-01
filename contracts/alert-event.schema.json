@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AminFR03/smart-surveillance/contracts/alert-event.schema.json",
+  "title": "AlertEvent",
+  "description": "Événement d'alerte publié par un nœud fog sur surveillance/{site}/{camera_id}/alerts (QoS 1, non retained). Même corps pour POST /alerts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "site",
+    "camera_id",
+    "fog_node",
+    "label",
+    "confidence",
+    "bbox",
+    "detected_at",
+    "photo_jpeg_base64"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version du contrat. Toute rupture incrémente ce numéro.",
+      "const": 1
+    },
+    "event_id": {
+      "description": "UUID généré par le fog. Clé d'idempotence : le cloud ignore un event_id déjà reçu.",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "site": {
+      "description": "Identifiant du lieu, identique au segment {site} du topic.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "camera_id": {
+      "description": "Identifiant de la caméra, identique au segment {camera_id} du topic.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "fog_node": {
+      "description": "Nom du nœud fog qui a produit l'événement.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "label": {
+      "description": "Classe détectée par YOLO.",
+      "type": "string",
+      "enum": ["person", "car", "truck", "motorcycle", "bus"]
+    },
+    "confidence": {
+      "description": "Score de confiance du détecteur.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "bbox": {
+      "description": "Boîte englobante [x1, y1, x2, y2] en pixels de l'image d'origine, avec x1 < x2 et y1 < y2.",
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "detected_at": {
+      "description": "Heure de détection au nœud fog, ISO 8601 UTC (suffixe Z). Conservée lors d'un rejeu de l'outbox.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "photo_jpeg_base64": {
+      "description": "Photo JPEG encodée en base64 : 640 px de large maximum, moins de 150 Ko une fois décodée (≈ 204 800 caractères base64).",
+      "type": "string",
+      "contentEncoding": "base64",
+      "contentMediaType": "image/jpeg",
+      "minLength": 4,
+      "maxLength": 204800
+    }
+  }
+}
