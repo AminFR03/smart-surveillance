@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alerts-api"
+version = "0.1.0"
+description = "API cloud de vidéosurveillance intelligente : reçoit, stocke et expose les alertes du fog."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.34.0",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.1",
+    "sqlalchemy==2.0.36",
+    "psycopg[binary]==3.2.3",
+    "alembic==1.14.0",
+    "minio==7.2.13",
+    "paho-mqtt==2.1.0",
+    "prometheus-client==0.21.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "pytest-cov==6.0.0",
+    "httpx==0.28.1",
+    "jsonschema==4.23.0",
+    "pyyaml==6.0.2",
+    "testcontainers[postgres,minio]==4.9.0",
+    "ruff==0.8.4",
+    "black==24.10.0",
+    "mypy==1.14.0",
+    "types-PyYAML==6.0.12.20241230",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+markers = [
+    "integration: needs Docker (testcontainers: PostgreSQL, MinIO, Mosquitto)",
+]
+addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+source = ["alerts_api"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF"]
+# Les erreurs métier se lisent mieux sans suffixe : InvalidAlert, AlertNotFound.
+ignore = ["N818"]
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["minio.*", "testcontainers.*", "paho.*"]
+ignore_missing_imports = true
