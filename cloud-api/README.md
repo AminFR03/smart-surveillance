@@ -49,7 +49,7 @@ python scripts/export_openapi.py
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `STORAGE_BACKEND` | `memory` | `memory` ou `external` (PostgreSQL + MinIO) |
-| `DATABASE_URL` | `postgresql+psycopg://alerts:alerts@localhost:5432/alerts` | Connexion PostgreSQL |
+| `DATABASE_URL` | `postgresql+psycopg://alerts:alerts@localhost:5432/alerts` | Connexion PostgreSQL (valeur de dev) | <!-- pragma: allowlist secret -->
 | `MINIO_ENDPOINT` | `localhost:9000` | Adresse MinIO vue par l'API |
 | `MINIO_PUBLIC_ENDPOINT` | — | Adresse MinIO vue par le navigateur (liens signés des photos) |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | `minioadmin` | Identifiants MinIO (Secret Kubernetes en prod) |
