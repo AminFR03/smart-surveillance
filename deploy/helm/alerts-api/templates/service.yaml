@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-alerts-api
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app: alerts-api
+  ports:
+    - name: {{ .Values.service.name }}
+      port: {{ .Values.service.port }}
+      targetPort: 8000

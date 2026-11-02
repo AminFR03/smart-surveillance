@@ -1,0 +1,31 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/smart-surveillance-team/fog-detector
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Deploy only on nodes labelled role=fog
+nodeSelector:
+  role: fog
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: 2000m
+    memory: 2Gi
+
+env:
+  CAMERA_ID: cam-01
+  SITE: parking-nord
+  SOURCE: /samples/person.mp4
+  FPS_LIMIT: "5"
+  CONFIDENCE: "0.5"
+  MQTT_HOST: mosquitto.platform.svc.cluster.local
+  MQTT_PORT: "1883"
+
+# SQLite outbox volume
+persistence:
+  size: 1Gi

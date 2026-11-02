@@ -1,0 +1,5 @@
+image:
+  repository: ghcr.io/smart-surveillance-team/dashboard
+  tag: latest   # updated automatically by release-images.yml
+
+replicaCount: 1

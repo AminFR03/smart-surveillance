@@ -29,3 +29,13 @@ fog-detector/models/*.pt
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars
+
+# Docker
+*.log

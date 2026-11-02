@@ -1,0 +1,13 @@
+# Prod overrides
+postgresql:
+  primary:
+    persistence:
+      size: 5Gi
+  auth:
+    existingSecret: platform-postgres-secret
+
+minio:
+  persistence:
+    size: 20Gi
+  auth:
+    existingSecret: platform-minio-secret

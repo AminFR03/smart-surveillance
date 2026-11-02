@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fog-detector
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/smart-surveillance-team/smart-surveillance.git
+    targetRevision: main
+    path: deploy/helm/fog-detector
+    helm:
+      valueFiles:
+        - ../../../environments/prod/values-fog-detector.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fog
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,50 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: smart-surveillance-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: fog-detector
+      rules:
+        - alert: FogNodeDown
+          expr: up{job="fog-detector"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Fog detector node is down"
+            description: "Job {{ $labels.job }} on instance {{ $labels.instance }} has been down for more than 2 minutes."
+
+        - alert: OutboxGrowing
+          expr: outbox_size > 10 and deriv(outbox_size[10m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Fog outbox is growing"
+            description: "outbox_size={{ $value }} and is increasing. MQTT broker may be unreachable."
+
+    - name: cloud-api
+      rules:
+        - alert: ApiHighErrorRate
+          expr: |
+            rate(http_requests_total{status=~"5.."}[5m]) /
+            rate(http_requests_total[5m]) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High 5xx error rate on cloud-api"
+            description: "More than 5% of API requests are returning 5xx over the last 5 minutes."
+
+        - alert: NodeNotReady
+          expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kubernetes node not ready"
+            description: "Node {{ $labels.node }} has been in NotReady state for more than 2 minutes."

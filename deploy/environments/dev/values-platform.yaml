@@ -1,0 +1,13 @@
+# Dev overrides (Kind / minikube)
+postgresql:
+  primary:
+    persistence:
+      size: 1Gi
+  auth:
+    existingSecret: platform-postgres-secret
+
+minio:
+  persistence:
+    size: 2Gi
+  auth:
+    existingSecret: platform-minio-secret
