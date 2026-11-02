@@ -37,16 +37,33 @@ services:
       - minio_data:/data
     restart: unless-stopped
 
-  # api and dashboard will be added here by P3 once P1 delivers Dockerfiles (week 2-5)
-  # api:
-  #   build: ./cloud-api
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   env_file: .env
-  #   ports:
-  #     - "8000:8000"
-  #
+  api:
+    build:
+      context: ./cloud-api
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      STORAGE_BACKEND: external
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_PUBLIC_ENDPOINT: http://localhost:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: alert-photos
+      MQTT_ENABLED: "true"
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+      minio:
+        condition: service_started
+    restart: unless-stopped
+
+  # dashboard will be enabled once P1 provides the dashboard Dockerfile
   # dashboard:
   #   build: ./dashboard
   #   ports:
