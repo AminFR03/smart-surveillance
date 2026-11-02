@@ -7,12 +7,15 @@ import pytest
 from alerts_api.adapters.outbound.minio_storage import MinioPhotoStorage
 from tests.builders import JPEG
 
+# MinIO ne publie plus d'images gratuites sur Docker Hub ni Quay ; Chainguard en maintient une.
+MINIO_IMAGE = "cgr.dev/chainguard/minio:latest"
+
 
 @pytest.fixture(scope="module")
 def storage() -> Iterator[MinioPhotoStorage]:
     from testcontainers.minio import MinioContainer
 
-    with MinioContainer("minio/minio:RELEASE.2024-12-18T13-15-44Z") as minio:
+    with MinioContainer(MINIO_IMAGE) as minio:
         photos = MinioPhotoStorage(
             client=minio.get_client(), bucket="alert-photos", url_ttl=timedelta(minutes=5)
         )

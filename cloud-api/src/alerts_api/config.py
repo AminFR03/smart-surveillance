@@ -13,7 +13,10 @@ class Settings(BaseSettings):
     # "external" : PostgreSQL + MinIO (pile Docker Compose ou Kubernetes).
     storage_backend: Literal["memory", "external"] = "memory"
 
-    database_url: str = "postgresql+psycopg://alerts:alerts@localhost:5432/alerts"
+    # Valeur de développement local uniquement ; en prod, DATABASE_URL vient d'un Secret.
+    database_url: str = (
+        "postgresql+psycopg://alerts:alerts@localhost:5432/alerts"  # pragma: allowlist secret
+    )
 
     minio_endpoint: str = "localhost:9000"
     minio_public_endpoint: str | None = None
