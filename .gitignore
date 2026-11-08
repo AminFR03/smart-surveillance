@@ -23,6 +23,8 @@ coverage/
 
 # Fog
 fog-detector/models/*.pt
+*.db
+fog_outbox.db
 
 # IDE / OS
 .idea/
