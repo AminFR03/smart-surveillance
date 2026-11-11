@@ -2,17 +2,12 @@
 
 import json
 import logging
-import threading
 from typing import Any, Callable
 
-logger = logging.getLogger(__name__)
+import paho.mqtt.client as mqtt  # dépendance obligatoire du hub (pyproject.toml)
+from paho.mqtt.enums import CallbackAPIVersion
 
-try:
-    import paho.mqtt.client as mqtt
-    from paho.mqtt.enums import CallbackAPIVersion  # type: ignore[attr-defined]
-    _PAHO_V2 = True
-except ImportError:
-    _PAHO_V2 = False
+logger = logging.getLogger(__name__)
 
 
 class MQTTSubscriber:
@@ -38,10 +33,9 @@ class MQTTSubscriber:
         self.on_tracks = on_tracks
         self.on_candidate = on_candidate
 
-        if _PAHO_V2:
-            self._client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="fog-hub-subscriber")
-        else:
-            self._client = mqtt.Client(client_id="fog-hub-subscriber")  # type: ignore[call-arg]
+        self._client = mqtt.Client(
+            CallbackAPIVersion.VERSION2, client_id="fog-hub-subscriber"
+        )
 
         self._client.on_connect = self._on_connect
         self._client.on_message = self._on_message
@@ -61,7 +55,9 @@ class MQTTSubscriber:
         self._client.disconnect()
 
     def _on_connect(self, client: Any, userdata: Any, flags: Any, *args: Any) -> None:
-        logger.info("fog-hub abonné au courtier MQTT local (%s:%d)", self.host, self.port)
+        logger.info(
+            "fog-hub abonné au courtier MQTT local (%s:%d)", self.host, self.port
+        )
         client.subscribe(f"surveillance/{self.site}/+/tracks", qos=0)
         client.subscribe(f"surveillance/{self.site}/+/candidates", qos=1)
 
@@ -77,4 +73,3 @@ class MQTTSubscriber:
             self.on_tracks(topic, payload)
         elif topic.endswith("/candidates") and self.on_candidate:
             self.on_candidate(topic, payload)
-

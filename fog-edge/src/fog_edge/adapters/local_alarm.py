@@ -1,7 +1,9 @@
 """Local hardware and visual alarm adapters for immediate alert response."""
 
+import importlib.util
 import logging
 from datetime import datetime, timezone
+
 from fog_edge.domain.ports import LocalAlarm
 
 logger = logging.getLogger(__name__)
@@ -26,6 +28,7 @@ class GpioAlarm:
 
         try:
             import RPi.GPIO as GPIO  # type: ignore
+
             GPIO.setmode(GPIO.BCM)
             GPIO.setup(self.pin, GPIO.OUT)
             self.gpio = GPIO
@@ -39,6 +42,7 @@ class GpioAlarm:
         if self._gpio_available:
             try:
                 import time
+
                 self.gpio.output(self.pin, self.gpio.HIGH)
                 time.sleep(1.0)
                 self.gpio.output(self.pin, self.gpio.LOW)
@@ -50,12 +54,7 @@ class ScreenAlarm:
     """Visual pop-up warning on attached screen/monitor."""
 
     def __init__(self) -> None:
-        self._cv2_available = False
-        try:
-            import cv2
-            self._cv2_available = True
-        except ImportError:
-            pass
+        self._cv2_available = importlib.util.find_spec("cv2") is not None
 
     def trigger(self, reason: str) -> None:
         ConsoleAlarm().trigger(reason)
@@ -63,10 +62,27 @@ class ScreenAlarm:
             try:
                 import cv2
                 import numpy as np
+
                 alert_frame = np.zeros((300, 700, 3), dtype=np.uint8)
                 alert_frame[:, :] = (0, 0, 200)  # Bright Red
-                cv2.putText(alert_frame, "ALERTE LOCALE", (50, 100), cv2.FONT_HERSHEY_BOLD, 1.5, (255, 255, 255), 3)
-                cv2.putText(alert_frame, reason[:45], (50, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+                cv2.putText(
+                    alert_frame,
+                    "ALERTE LOCALE",
+                    (50, 100),
+                    cv2.FONT_HERSHEY_DUPLEX,
+                    1.5,
+                    (255, 255, 255),
+                    3,
+                )
+                cv2.putText(
+                    alert_frame,
+                    reason[:45],
+                    (50, 180),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    (255, 255, 255),
+                    2,
+                )
                 cv2.imshow("ALARME DE PARKING", alert_frame)
                 cv2.waitKey(1500)
                 cv2.destroyAllWindows()
@@ -83,4 +99,3 @@ def create_alarm(mode: str = "console", gpio_pin: int = 17) -> LocalAlarm:
         return ScreenAlarm()
     else:
         return ConsoleAlarm()
-

@@ -10,11 +10,10 @@ class ConsoleSiren:
 
     def activate(self, reason: str, severity: str) -> None:
         """Triggers alarm with reason and severity level."""
-        marker = "🚨" if severity == "critical" else "⚠️"
-        print(f"\n{marker} [ALARME LOCALE] {severity.upper()} — {reason} {marker}\n")
+        # Pas d'emoji : la console Windows (cp1252) ne sait pas toujours les afficher.
+        print(f"\n*** [ALARME LOCALE] {severity.upper()} : {reason} ***\n", flush=True)
         logger.warning("ALARME LOCALE déclenchée : %s (%s)", reason, severity)
 
     def deactivate(self) -> None:
         """Silences local alarm."""
         logger.info("Alarme locale désactivée.")
-

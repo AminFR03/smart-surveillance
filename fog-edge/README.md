@@ -50,6 +50,41 @@ cp .env.example .env
 python -m fog_edge.main
 ```
 
+### Simulation : 3 caméras virtuelles
+
+Trois vidéos rejouées comme trois caméras de parking, pour tester edge → hub sans matériel.
+Chaque caméra virtuelle utilise **le même pipeline** que le nœud réel (`fog_edge.main.run_camera`) :
+YOLOv8n + ByteTrack, puis publication des pistes sur `surveillance/{site}/{camera_id}/tracks`
+([contrat](../contracts/track-event.schema.json)). Aucune règle de comportement ici : c'est le rôle du fog-hub.
+
+| Script | Caméra | Vidéo | Métriques |
+|---|---|---|---|
+| `simulation/camera_01.py` | `cam-01` (nœud `edge-1`) | `eval/videos/cam01.mp4` | `:9101` |
+| `simulation/camera_02.py` | `cam-02` (nœud `edge-2`) | `eval/videos/cam02.mp4` | `:9102` |
+| `simulation/camera_03.py` | `cam-03` (nœud `edge-3`) | `eval/videos/cam03.mp4` | `:9103` |
+
+```bash
+# 1. Mettre les 3 vidéos dans eval/videos/ (elles ne sont pas commitées)
+# 2. Pour voir les fenêtres, remplacer OpenCV "headless" par la version avec interface :
+pip uninstall -y opencv-python-headless && pip install opencv-python
+# 3. Un broker MQTT (celui du fog-hub, ou en local) :
+docker run -d -p 1883:1883 eclipse-mosquitto:2.0.20 mosquitto -c /mosquitto-no-auth.conf
+# 4. Les 3 caméras ensemble, chacune dans son processus :
+python simulation/main.py               # options : --no-display, --loop, --fps 5, --mqtt-host ...
+# ou une seule caméra :
+python simulation/camera_02.py
+```
+
+- **Démarrage synchronisé** : chaque caméra charge YOLO et ouvre sa vidéo, puis attend les autres
+  (barrière). Les 3 vidéos partent au même instant et suivent l'horloge réelle : si l'analyse est
+  trop lente, des images sont sautées, comme sur une vraie caméra.
+- **Arrêt propre** : `Ctrl+C` dans le lanceur arrête les 3 caméras ; `q` ou `Échap` ferme une fenêtre.
+- **Erreurs** : vidéo introuvable ou illisible, ou modèle absent → la caméra s'arrête tout de suite
+  avec un message clair et ne bloque pas les autres. Broker injoignable → la caméra continue de
+  détecter et se reconnecte seule. Fin de vidéo → arrêt normal (ou relecture avec `--loop`).
+- Message publié par image (contrat `track-event`) : `camera_id`, `frame_ts` (horodatage UTC) et
+  `tracks[]` avec `track_id`, `label` (classe), `bbox` `[x1, y1, x2, y2]` et `confidence`.
+
 ---
 
 ## 3. Configuration (Variables d'Environnement)

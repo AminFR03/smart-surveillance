@@ -1,0 +1,13 @@
+# Scène EPFL Campus (vidéos 360 x 288) : zones en pixels de l'image de la caméra.
+# Zone interdite = bande au premier plan, traversée de temps en temps par les passants.
+camera_id: cam-03
+image_width: 360
+image_height: 288
+zones:
+  - name: zone-interdite-cam-03
+    kind: restricted
+    polygon:
+      - [270, 195]
+      - [360, 195]
+      - [360, 288]
+      - [270, 288]

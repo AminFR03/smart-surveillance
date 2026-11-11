@@ -2,21 +2,17 @@
 
 import json
 import logging
-import time
+import threading
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional, Sequence
+
+import paho.mqtt.client as mqtt  # dépendance obligatoire (pyproject.toml)
+from paho.mqtt.enums import CallbackAPIVersion
+
 from fog_edge.domain.candidate_event import CandidateEvent
 from fog_edge.domain.detection import Track
-from fog_edge.domain.ports import CandidatePublisher, TrackPublisher
 
 logger = logging.getLogger(__name__)
-
-try:
-    import paho.mqtt.client as mqtt
-    from paho.mqtt.enums import CallbackAPIVersion
-except ImportError:
-    mqtt = None  # type: ignore
-    CallbackAPIVersion = None  # type: ignore
 
 
 class MqttPublisher:
@@ -32,9 +28,6 @@ class MqttPublisher:
         outbox_storage: Optional[Any] = None,
         on_clip_request_cb: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
-        if mqtt is None:
-            raise RuntimeError("paho-mqtt is required for MqttPublisher adapter.")
-
         self.host = host
         self.port = port
         self.site = site
@@ -50,6 +43,7 @@ class MqttPublisher:
         self.clip_request_topic = f"surveillance/{site}/{camera_id}/clip-request"
 
         self._connected = False
+        self._connected_event = threading.Event()
         self._fps_estimate = 5.0
 
         # Initialize paho client (v2 API)
@@ -63,12 +57,14 @@ class MqttPublisher:
 
     def _setup_client(self) -> None:
         # Configure Last Will Testament (retained offline state)
-        last_will_payload = json.dumps({
-            "state": "offline",
-            "camera_id": self.camera_id,
-            "fog_node": self.fog_node,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        last_will_payload = json.dumps(
+            {
+                "state": "offline",
+                "camera_id": self.camera_id,
+                "fog_node": self.fog_node,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
         self.client.will_set(
             topic=self.status_topic,
             payload=last_will_payload,
@@ -90,36 +86,45 @@ class MqttPublisher:
             self.client.connect_async(self.host, self.port, keepalive=60)
             self.client.loop_start()
         except Exception as e:
-            logger.warning("Échec initial de connexion MQTT : %s (tentative en arrière-plan)", e)
+            logger.warning(
+                "Échec initial de connexion MQTT : %s (tentative en arrière-plan)", e
+            )
 
     def disconnect(self) -> None:
         """Gracefully disconnects from broker after publishing offline state."""
         try:
-            offline_payload = json.dumps({
-                "state": "offline",
-                "camera_id": self.camera_id,
-                "fog_node": self.fog_node,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
+            offline_payload = json.dumps(
+                {
+                    "state": "offline",
+                    "camera_id": self.camera_id,
+                    "fog_node": self.fog_node,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+            )
             self.client.publish(self.status_topic, offline_payload, qos=1, retain=True)
             self.client.loop_stop()
             self.client.disconnect()
         except Exception:
             pass
 
-    def _on_connect(self, client: Any, userdata: Any, flags: Any, rc: Any, properties: Any = None) -> None:
+    def _on_connect(
+        self, client: Any, userdata: Any, flags: Any, rc: Any, properties: Any = None
+    ) -> None:
         if rc == 0 or getattr(rc, "is_failure", False) is False:
             self._connected = True
+            self._connected_event.set()
             logger.info("Connecté au broker MQTT avec succès (%s)", self.status_topic)
 
             # Publish retained online status
-            online_payload = json.dumps({
-                "state": "online",
-                "camera_id": self.camera_id,
-                "fog_node": self.fog_node,
-                "fps": self._fps_estimate,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
+            online_payload = json.dumps(
+                {
+                    "state": "online",
+                    "camera_id": self.camera_id,
+                    "fog_node": self.fog_node,
+                    "fps": self._fps_estimate,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+            )
             self.client.publish(self.status_topic, online_payload, qos=1, retain=True)
 
             # Subscribe to clip requests
@@ -129,8 +134,16 @@ class MqttPublisher:
             self._connected = False
             logger.error("Connexion MQTT rejetée, code retour : %s", rc)
 
-    def _on_disconnect(self, client: Any, userdata: Any, flags: Any, rc: Any = 0, properties: Any = None) -> None:
+    def _on_disconnect(
+        self,
+        client: Any,
+        userdata: Any,
+        flags: Any,
+        rc: Any = 0,
+        properties: Any = None,
+    ) -> None:
         self._connected = False
+        self._connected_event.clear()
         logger.warning("Déconnecté du broker MQTT (rc=%s). Mode hors ligne activé.", rc)
 
     def _on_message(self, client: Any, userdata: Any, msg: Any) -> None:
@@ -147,7 +160,7 @@ class MqttPublisher:
         camera_id: str,
         frame_ts: datetime,
         tracks: Sequence[Track],
-        lost_ids_hint: Optional[list[int]] = None
+        lost_ids_hint: Optional[list[int]] = None,
     ) -> None:
         """Publishes continuous stream of tracks (QoS 0). Never blocks."""
         if not self._connected:
@@ -168,7 +181,7 @@ class MqttPublisher:
 
     def publish_candidate(self, event: CandidateEvent | dict[str, Any]) -> None:
         """Publishes a suspicious candidate event (QoS 1).
-        
+
         Buffers in SQLite outbox if broker is offline or send fails.
         """
         payload_dict = event.to_dict() if isinstance(event, CandidateEvent) else event
@@ -182,13 +195,18 @@ class MqttPublisher:
                     self.outbox.save(self.candidates_topic, payload_dict, qos=1)
         else:
             if self.outbox:
-                logger.info("Broker injoignable : enregistrement du candidat dans l'outbox SQLite")
+                logger.info(
+                    "Broker injoignable : enregistrement du candidat dans l'outbox SQLite"
+                )
                 self.outbox.save(self.candidates_topic, payload_dict, qos=1)
 
     @property
     def is_connected(self) -> bool:
         return self._connected
 
+    def wait_until_connected(self, timeout_s: float) -> bool:
+        """Waits for the first connection; False if the broker is still unreachable."""
+        return self._connected_event.wait(timeout_s)
+
     def set_fps_estimate(self, fps: float) -> None:
         self._fps_estimate = round(fps, 1)
-

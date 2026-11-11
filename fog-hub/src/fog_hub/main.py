@@ -1,113 +1,201 @@
-"""Main entry point for fog-hub daemon."""
+"""Fog-hub : reçoit les pistes et candidats des caméras, applique les règles, envoie les alertes.
 
+    python -m fog_hub.main --zones-dir ../fog-edge/config/epfl
+    (ou fog-hub/run_hub.py, sans installation)
+
+Toutes les options ont une variable d'environnement équivalente (voir --help).
+"""
+
+import argparse
 import logging
+import os
 import signal
-import sys
+import threading
 import time
-from typing import Any
+from pathlib import Path
+from typing import Any, Optional, Sequence
 
-from fog_hub.adapters.clip_store import LocalClipStore
+from fog_hub.adapters.http_snapshots import HttpSnapshotSource, parse_snapshot_urls
 from fog_hub.adapters.mqtt_cloud_publisher import MQTTCloudPublisher
 from fog_hub.adapters.mqtt_subscriber import MQTTSubscriber
 from fog_hub.adapters.siren import ConsoleSiren
 from fog_hub.adapters.sqlite_outbox import SQLiteOutbox
-from fog_hub.application.evaluate_tracks import evaluate_tracks
+from fog_hub.application.evaluate_tracks import HubEngine
 from fog_hub.application.flush_outbox import flush_outbox
-from fog_hub.application.raise_alert import raise_alert
-from fog_hub.config import HubConfig
+from fog_hub.application.raise_alert import AlertDispatcher, NightHours
+from fog_hub.domain.rules.violence import FIGHT_WRIST_SPEED, ViolenceRule
+from fog_hub.domain.zones import load_zones_dir
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
 logger = logging.getLogger("fog-hub")
+
+DEFAULT_CAMERAS = ("cam-01", "cam-02", "cam-03")
+DEFAULT_SNAPSHOTS = ",".join(
+    f"{cam}=http://127.0.0.1:{8101 + i}/snapshot.jpg"
+    for i, cam in enumerate(DEFAULT_CAMERAS)
+)
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    env = os.getenv
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--site", default=env("SITE", "parking-nord"))
+    parser.add_argument("--hub-node", default=env("FOG_NODE", "hub-1"))
+    parser.add_argument(
+        "--mqtt-host",
+        default=env("LOCAL_MQTT_HOST", "127.0.0.1"),
+        help="broker local (caméras -> hub)",
+    )
+    parser.add_argument(
+        "--mqtt-port", type=int, default=int(env("LOCAL_MQTT_PORT", "1883"))
+    )
+    parser.add_argument(
+        "--cloud-host",
+        default=env("CLOUD_MQTT_HOST", ""),
+        help="broker cloud (hub -> cloud) ; vide = le même que --mqtt-host",
+    )
+    parser.add_argument(
+        "--cloud-port", type=int, default=int(env("CLOUD_MQTT_PORT", "1883"))
+    )
+    parser.add_argument(
+        "--zones-dir",
+        type=Path,
+        default=Path(env("ZONES_DIR", "")) if env("ZONES_DIR") else None,
+        help="dossier des fichiers <camera_id>.zones.yaml (zones interdites)",
+    )
+    parser.add_argument(
+        "--snapshots",
+        default=env("SNAPSHOT_URLS", DEFAULT_SNAPSHOTS),
+        help="images clés : cam-01=http://...:8101/snapshot.jpg,cam-02=...",
+    )
+    parser.add_argument(
+        "--fight-wrist-speed",
+        type=float,
+        default=float(env("FIGHT_WRIST_SPEED", str(FIGHT_WRIST_SPEED))),
+        help="seuil de vitesse des poignets pour une bagarre",
+    )
+    parser.add_argument(
+        "--cooldown",
+        type=float,
+        default=float(env("COOLDOWN_SECONDS", "30")),
+        help="secondes sans nouvelle alerte du même type par caméra",
+    )
+    parser.add_argument(
+        "--night",
+        default=env("NIGHT_HOURS", "21-6"),
+        help="heures de nuit, ex. 21-6 ; 'none' pour jamais",
+    )
+    parser.add_argument(
+        "--outbox", default=env("OUTBOX_DB_PATH", "data/fog_hub_outbox.db")
+    )
+    return parser.parse_args(argv)
+
+
+def parse_night(value: str) -> NightHours:
+    from datetime import time as clock
+
+    if value.strip().lower() in ("none", "off", ""):
+        return NightHours(clock(0, 0), clock(0, 0))
+    start, end = (int(part) for part in value.split("-", 1))
+    return NightHours(clock(start % 24, 0), clock(end % 24, 0))
 
 
 class HubDaemon:
-    def __init__(self, config: HubConfig) -> None:
-        self.config = config
+    def __init__(self, args: argparse.Namespace) -> None:
         self.running = False
+        cameras = sorted(parse_snapshot_urls(args.snapshots)) or list(DEFAULT_CAMERAS)
+        zones = load_zones_dir(args.zones_dir, cameras)
+        for camera_id, camera_zones in zones.items():
+            names = [z.name for z in camera_zones if z.kind == "restricted"]
+            logger.info(
+                "[%s] zones interdites : %s", camera_id, ", ".join(names) or "aucune"
+            )
+        if args.zones_dir is not None and not zones:
+            logger.warning("Aucun fichier de zones trouvé dans %s", args.zones_dir)
 
-        self.outbox = SQLiteOutbox(db_path=config.outbox_db_path)
-        self.clip_store = LocalClipStore(storage_dir=config.clips_dir)
-        self.siren = ConsoleSiren()
-        self.cloud_publisher = MQTTCloudPublisher(
-            host=config.cloud_mqtt_host,
-            port=config.cloud_mqtt_port,
+        self.outbox = SQLiteOutbox(db_path=args.outbox)
+        self.publisher = MQTTCloudPublisher(
+            host=args.cloud_host or args.mqtt_host, port=args.cloud_port
         )
-
+        self.engine = HubEngine(
+            zones=zones, violence=ViolenceRule(args.fight_wrist_speed)
+        )
+        self.dispatcher = AlertDispatcher(
+            site=args.site,
+            hub_node=args.hub_node,
+            publisher=self.publisher,
+            outbox=self.outbox,
+            keyframes=HttpSnapshotSource(parse_snapshot_urls(args.snapshots)),
+            siren=ConsoleSiren(),
+            cooldown_s=args.cooldown,
+            night=parse_night(args.night),
+        )
         self.subscriber = MQTTSubscriber(
-            host=config.local_mqtt_host,
-            port=config.local_mqtt_port,
-            site=config.site,
+            host=args.mqtt_host,
+            port=args.mqtt_port,
+            site=args.site,
             on_tracks=self.handle_tracks,
             on_candidate=self.handle_candidate,
         )
+        self._lock = (
+            threading.Lock()
+        )  # les règles gardent un état : un message à la fois
 
-    def handle_tracks(self, topic: str, payload: dict[str, Any]) -> None:
-        """Processes continuous track stream from edge nodes."""
-        camera_id = payload.get("camera_id", "unknown")
-        tracks = payload.get("tracks", [])
-        logger.debug("Reçu %d pistes de %s sur %s", len(tracks), camera_id, topic)
+    def handle_tracks(self, _topic: str, payload: dict[str, Any]) -> None:
+        self._process(lambda: self.engine.on_tracks(payload))
 
-    def handle_candidate(self, topic: str, payload: dict[str, Any]) -> None:
-        """Processes candidate events (potential violence or incident) from edge nodes."""
-        logger.info("Candidat suspect reçu sur %s : %s", topic, payload.get("candidate_type"))
-        alert = evaluate_tracks(
-            persons=[],
-            vehicles=[],
-            candidates=[payload],
-            site=self.config.site,
-            hub_node=self.config.hub_node,
-            camera_ids=[payload.get("camera_id", "cam-01")],
+    def handle_candidate(self, _topic: str, payload: dict[str, Any]) -> None:
+        logger.info(
+            "Candidat %s de %s (poignets %.1f)",
+            payload.get("type"),
+            payload.get("camera_id"),
+            float((payload.get("features") or {}).get("wrist_speed_max", 0.0)),
         )
-        if alert:
-            if alert.get("severity") == "critical":
-                self.siren.activate(reason="Incident critique", severity="critical")
-            raise_alert(alert=alert, publisher=self.cloud_publisher, outbox=self.outbox)
+        self._process(lambda: self.engine.on_candidate(payload))
 
-    def start(self) -> None:
+    def _process(self, evaluate: Any) -> None:
+        try:
+            with self._lock:
+                for detection in evaluate():
+                    self.dispatcher.handle(detection)
+        except Exception:
+            logger.exception("Message ignoré : erreur dans les règles")
+
+    def run(self) -> None:
         self.running = True
-        logger.info("Démarrage du nœud Fog Hub [%s] pour le site [%s]", self.config.hub_node, self.config.site)
-
-        self.cloud_publisher.connect()
+        self.publisher.connect()
         self.subscriber.start()
-
+        logger.info("Fog-hub démarré : en attente des pistes des caméras")
         try:
             while self.running:
-                time.sleep(5)
-                # Périodiquement vider l'outbox si le cloud est joignable
-                if self.cloud_publisher.is_connected() and self.outbox.count_pending() > 0:
-                    sent = flush_outbox(self.cloud_publisher, self.outbox)
-                    if sent > 0:
-                        logger.info("Outbox vidée : %d alertes transmises au cloud", sent)
-        except KeyboardInterrupt:
-            pass
+                time.sleep(2)
+                if self.publisher.is_connected() and self.outbox.count_pending() > 0:
+                    sent = flush_outbox(self.publisher, self.outbox)
+                    if sent:
+                        logger.info(
+                            "Outbox vidée : %d alertes transmises au cloud", sent
+                        )
         finally:
-            self.stop()
+            self.subscriber.stop()
+            self.publisher.disconnect()
+            self.outbox.close()
+            logger.info("Fog-hub arrêté")
 
     def stop(self) -> None:
-        logger.info("Arrêt du nœud Fog Hub...")
         self.running = False
-        self.subscriber.stop()
-        self.cloud_publisher.disconnect()
-        self.outbox.close()
 
 
-def main() -> None:
-    config = HubConfig.from_env()
-    daemon = HubDaemon(config)
-
-    def sig_handler(sig: int, frame: Any) -> None:
-        daemon.stop()
-        sys.exit(0)
-
-    signal.signal(signal.SIGINT, sig_handler)
-    signal.signal(signal.SIGTERM, sig_handler)
-
-    daemon.start()
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+    daemon = HubDaemon(parse_args(argv))
+    signal.signal(signal.SIGINT, lambda *_: daemon.stop())
+    signal.signal(signal.SIGTERM, lambda *_: daemon.stop())
+    daemon.run()
 
 
 if __name__ == "__main__":
     main()
-

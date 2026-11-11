@@ -1,6 +1,7 @@
 """Application use case: request a video clip from an edge node."""
 
 from datetime import datetime
+
 from fog_hub.domain.ports import ClipRequester
 
 
@@ -22,4 +23,3 @@ def request_clip_from_edge(
         event_id=event_id,
         detected_at=detected_at,
     )
-

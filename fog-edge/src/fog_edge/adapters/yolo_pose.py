@@ -1,14 +1,14 @@
 """YOLOv8n-pose estimator adapter for human keypoint extraction."""
 
 import logging
-from typing import Sequence
+from typing import Any, Sequence
+
 from fog_edge.domain.detection import BBox, Frame, KeyPoint, Pose, Track
-from fog_edge.domain.ports import PoseEstimator
 
 logger = logging.getLogger(__name__)
 
 try:
-    from ultralytics import YOLO
+    from ultralytics.models import YOLO
 except ImportError:
     YOLO = None  # type: ignore
 
@@ -32,6 +32,13 @@ class YoloPoseEstimator:
         logger.info("Chargement du modèle de pose YOLO : %s", model_path)
         self.model = YOLO(model_path)
 
+    def warmup(self) -> None:
+        """First inference initialises PyTorch: do it before the video starts."""
+        import numpy as np
+
+        blank = np.zeros((self.input_size, self.input_size, 3), dtype=np.uint8)
+        self.model(source=blank, imgsz=self.input_size, verbose=False)
+
     def estimate(self, frame: Frame, tracks: Sequence[Track]) -> dict[int, Pose]:
         """Runs pose inference and associates estimated skeletons with matching person tracks."""
         if frame.image is None or not tracks:
@@ -41,11 +48,13 @@ class YoloPoseEstimator:
         if not person_tracks:
             return {}
 
-        results = self.model(
-            source=frame.image,
-            conf=self.confidence,
-            imgsz=self.input_size,
-            verbose=False,
+        results: list[Any] = list(
+            self.model(
+                source=frame.image,
+                conf=self.confidence,
+                imgsz=self.input_size,
+                verbose=False,
+            )
         )
 
         if not results or results[0].keypoints is None:
@@ -63,7 +72,12 @@ class YoloPoseEstimator:
         # Associate each detected pose with the person track having the highest IoU
         for i, box in enumerate(detected_boxes):
             xyxy = box.xyxy[0].tolist()
-            det_bbox = BBox(x1=float(xyxy[0]), y1=float(xyxy[1]), x2=float(xyxy[2]), y2=float(xyxy[3]))
+            det_bbox = BBox(
+                x1=float(xyxy[0]),
+                y1=float(xyxy[1]),
+                x2=float(xyxy[2]),
+                y2=float(xyxy[3]),
+            )
 
             # Find matching person track with maximum IoU
             best_track = None
@@ -94,4 +108,3 @@ class YoloPoseEstimator:
                     )
 
         return pose_by_track
-

@@ -12,7 +12,7 @@ describe("AlertsPage", () => {
     const newest = aCriticalFight();
     const loadAlerts = vi.fn<LoadAlerts>().mockResolvedValue(aPage([newest, anAlert()]));
 
-    render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} apiBase="/api" />);
+    render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} apiBase="/api" />);
 
     expect(await screen.findByText("2 alertes")).toBeInTheDocument();
     expect(screen.getByRole("img")).toHaveAttribute("src", `/api${newest.keyframe_urls[0]}`);
@@ -20,10 +20,36 @@ describe("AlertsPage", () => {
     expect(screen.getByText(/En direct/)).toBeInTheDocument();
   });
 
+  it("shows the live cameras and frames those of the selected alert", async () => {
+    const fight = aCriticalFight({ cameras: ["cam-01", "cam-03"] });
+    const loadAlerts = vi.fn<LoadAlerts>().mockResolvedValue(aPage([fight]));
+    const feeds = ["cam-01", "cam-02", "cam-03"].map((id, i) => ({
+      id,
+      base: `http://localhost:810${i + 1}`,
+    }));
+
+    render(
+      <AlertsPage
+        cameraFeeds={feeds}
+        checkCameraHealth={async () => ({ online: true, fps: 5 })}
+        loadAlerts={loadAlerts}
+        loadCounts={counts}
+        refreshMs={0}
+      />,
+    );
+
+    expect(await screen.findByRole("img", { name: "Vidéo en direct de cam-02" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("figure", { name: "Caméra cam-01" })).toHaveClass("highlighted"),
+    );
+    expect(screen.getByRole("figure", { name: "Caméra cam-03" })).toHaveClass("highlighted");
+    expect(screen.getByRole("figure", { name: "Caméra cam-02" })).not.toHaveClass("highlighted");
+  });
+
   it("reloads from the first page with the chosen filters", async () => {
     const user = userEvent.setup();
     const loadAlerts = vi.fn<LoadAlerts>().mockResolvedValue(aPage([anAlert()]));
-    render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} />);
+    render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} />);
     await screen.findByText("1 alerte");
 
     await user.selectOptions(screen.getByLabelText("Type"), "violence");
@@ -40,7 +66,7 @@ describe("AlertsPage", () => {
   it("filters on a severity from its counter", async () => {
     const user = userEvent.setup();
     const loadAlerts = vi.fn<LoadAlerts>().mockResolvedValue(aPage([anAlert()]));
-    render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} />);
+    render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} />);
     await screen.findByText("1 alerte");
 
     await user.click(screen.getByRole("button", { name: /Critiques/ }));
@@ -61,7 +87,7 @@ describe("AlertsPage", () => {
       .mockImplementation(async (_filters, page) =>
         aPage([anAlert()], { total: 3, limit: page.limit, offset: page.offset }),
       );
-    render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} pageSize={2} />);
+    render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} pageSize={2} />);
     await screen.findByText("1–2");
 
     await user.click(screen.getByRole("button", { name: /Suivant/ }));
@@ -75,7 +101,7 @@ describe("AlertsPage", () => {
   it("shows an error when the API cannot be reached", async () => {
     const loadAlerts = vi.fn<LoadAlerts>().mockRejectedValue(new Error("network down"));
 
-    render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} />);
+    render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={0} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("network down");
     expect(screen.getByText("API injoignable")).toBeInTheDocument();
@@ -90,7 +116,7 @@ describe("AlertsPage", () => {
         .fn<LoadAlerts>()
         .mockResolvedValueOnce(aPage([old]))
         .mockResolvedValue(aPage([fight, old]));
-      render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={1000} />);
+      render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={1000} />);
       await screen.findByText("1 alerte");
       expect(screen.queryByText(/Nouvelle alerte critique/)).not.toBeInTheDocument();
 
@@ -114,7 +140,7 @@ describe("AlertsPage", () => {
         .fn<LoadAlerts>()
         .mockResolvedValueOnce(aPage([other, chosen]))
         .mockResolvedValue(aPage([aCriticalFight(), other, chosen]));
-      render(<AlertsPage loadAlerts={loadAlerts} loadCounts={counts} refreshMs={1000} />);
+      render(<AlertsPage cameraFeeds={[]} loadAlerts={loadAlerts} loadCounts={counts} refreshMs={1000} />);
       await screen.findByText("2 alertes");
 
       await user.click(within(screen.getByRole("table")).getByText("Intrusion"));

@@ -25,9 +25,14 @@ coverage/
 fog-edge/models/*.pt
 fog-edge/*.db
 fog-edge/fog_edge_outbox.db
+fog-edge/.data/
+# Vidéos de test (trop lourdes pour git)
+eval/videos/*
+!eval/videos/.gitkeep
 # Fog hub
 fog-hub/*.db
 fog-hub/fog_hub_outbox.db
+fog-hub/data/
 # Legacy (conservé pour compatibilité historique)
 fog-detector/models/*.pt
 

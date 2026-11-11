@@ -10,8 +10,10 @@ import {
   type Severity,
   type SeverityCounts,
 } from "../api/client";
+import { CAMERA_FEEDS, type CameraFeed, type CheckHealth } from "../cameras";
 import { AlertCard } from "../components/AlertCard";
 import { AlertTable } from "../components/AlertTable";
+import { CameraWall } from "../components/CameraWall";
 import { Filters } from "../components/Filters";
 import { SummaryBar } from "../components/SummaryBar";
 import { EVENT_NAMES, formatTime } from "../format";
@@ -25,6 +27,9 @@ interface AlertsPageProps {
   /** Durée de la mise en évidence d'une nouvelle alerte. */
   freshMs?: number;
   apiBase?: string;
+  /** Caméras en direct en haut de page ; [] pour les masquer. */
+  cameraFeeds?: CameraFeed[];
+  checkCameraHealth?: CheckHealth;
 }
 
 export function AlertsPage({
@@ -34,6 +39,8 @@ export function AlertsPage({
   refreshMs = 3000,
   freshMs = 8000,
   apiBase,
+  cameraFeeds = CAMERA_FEEDS,
+  checkCameraHealth,
 }: AlertsPageProps) {
   const [filters, setFilters] = useState<AlertFilters>({});
   const [offset, setOffset] = useState(0);
@@ -145,6 +152,12 @@ export function AlertsPage({
           </button>
         </div>
       )}
+
+      <CameraWall
+        feeds={cameraFeeds}
+        highlighted={selected?.cameras}
+        {...(checkCameraHealth ? { checkHealth: checkCameraHealth } : {})}
+      />
 
       <SummaryBar counts={counts} activeSeverity={filters.severity ?? ""} onPick={pickSeverity} />
       <Filters onApply={applyFilters} severity={filters.severity ?? ""} />

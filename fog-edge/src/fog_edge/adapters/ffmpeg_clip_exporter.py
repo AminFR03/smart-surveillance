@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Sequence
-from fog_edge.domain.ports import ClipExporter
+
 from fog_edge.domain.ring_buffer import BufferedFrame
 
 logger = logging.getLogger(__name__)
@@ -61,20 +61,30 @@ class FfmpegClipExporter:
             cmd = [
                 "ffmpeg",
                 "-y",  # overwrite
-                "-r", str(self.fps),
-                "-i", pattern,
-                "-c:v", "libx264",
-                "-pix_fmt", "yuv420p",
-                "-crf", "23",
-                "-preset", "veryfast",
+                "-r",
+                str(self.fps),
+                "-i",
+                pattern,
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-crf",
+                "23",
+                "-preset",
+                "veryfast",
                 out_path,
             ]
 
             try:
-                subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                subprocess.run(
+                    cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                )
                 logger.info("Clip exporté avec succès via ffmpeg : %s", out_path)
             except subprocess.CalledProcessError as e:
-                logger.error("Erreur ffmpeg : %s. Tentative de repli vers OpenCV.", e.stderr)
+                logger.error(
+                    "Erreur ffmpeg : %s. Tentative de repli vers OpenCV.", e.stderr
+                )
                 return self._export_with_opencv(frames, out_path)
 
         self._check_file_size(out_path)
@@ -83,7 +93,9 @@ class FfmpegClipExporter:
     def _export_with_opencv(self, frames: list[BufferedFrame], out_path: str) -> str:
         """Fallback exporter using OpenCV VideoWriter."""
         if cv2 is None:
-            raise RuntimeError("Neither ffmpeg nor OpenCV is available for video encoding.")
+            raise RuntimeError(
+                "Neither ffmpeg nor OpenCV is available for video encoding."
+            )
 
         import numpy as np
 
@@ -94,7 +106,7 @@ class FfmpegClipExporter:
             raise RuntimeError("Failed to decode first buffered JPEG frame")
 
         h, w = first_img.shape[:2]
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        fourcc = cv2.VideoWriter.fourcc(*"mp4v")
         writer = cv2.VideoWriter(out_path, fourcc, self.fps, (w, h))
 
         try:
@@ -115,5 +127,9 @@ class FfmpegClipExporter:
         if os.path.exists(file_path):
             size_mb = os.path.getsize(file_path) / (1024 * 1024)
             if size_mb > self.max_size_mb:
-                logger.warning("Le clip %s dépasse la limite (%0.1f Mo > %0.1f Mo)", file_path, size_mb, self.max_size_mb)
-
+                logger.warning(
+                    "Le clip %s dépasse la limite (%0.1f Mo > %0.1f Mo)",
+                    file_path,
+                    size_mb,
+                    self.max_size_mb,
+                )

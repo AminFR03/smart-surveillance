@@ -1,11 +1,11 @@
 """Application use case: flush pending outbox messages to cloud publisher."""
 
-from typing import Any
-
 from fog_hub.domain.ports import AlertPublisher, OutboxStorage
 
 
-def flush_outbox(publisher: AlertPublisher, outbox: OutboxStorage, batch_size: int = 50) -> int:
+def flush_outbox(
+    publisher: AlertPublisher, outbox: OutboxStorage, batch_size: int = 50
+) -> int:
     """Attempts to send stored alerts in FIFO order when broker is reachable.
 
     Returns the number of messages successfully sent.
@@ -25,4 +25,3 @@ def flush_outbox(publisher: AlertPublisher, outbox: OutboxStorage, batch_size: i
             break  # Stop on first failure; retry later
 
     return sent
-

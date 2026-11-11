@@ -1,0 +1,342 @@
+==========================================================================
+  VIDEOSURVEILLANCE INTELLIGENTE - ETAPES POUR FAIRE LA DEMO
+==========================================================================
+
+Toutes les commandes sont pour PowerShell (Windows).
+Une commande a la fois. Ne pas utiliser "&&" (PowerShell 5.1 ne le connait pas).
+Branche Git : feat/dashboard-v2 (dossier C:\smart-surveillance).
+
+
+--------------------------------------------------------------------------
+ 0. AVANT DE COMMENCER (a verifier)
+--------------------------------------------------------------------------
+
+[ ] Docker Desktop est ouvert.
+[ ] Les videos sont la :
+      C:\smart-surveillance\eval\videos\cam01.mp4, cam02.mp4, cam03.mp4   (EPFL, 3 vues)
+      C:\smart-surveillance\eval\videos\airtlab\cam01.mp4, cam02.mp4       (bagarres, 2 vues)
+[ ] Les modeles sont la :
+      C:\smart-surveillance\fog-edge\models\yolov8n.pt
+      C:\smart-surveillance\fog-edge\models\yolov8n-pose.pt
+[ ] Les environnements Python existent :
+      C:\smart-surveillance\fog-edge\.venv
+      C:\smart-surveillance\cloud-api\.venv
+[ ] Le dashboard a ses dependances : C:\smart-surveillance\dashboard\node_modules
+
+Si un point manque, voir la partie 6 (premiere installation).
+
+EN PREMIER (dans n'importe quel terminal) : demarrer le broker MQTT
+    docker start mosquitto
+    -> l'API (terminal 1) et le hub (terminal 3) s'y connectent des le debut.
+
+
+--------------------------------------------------------------------------
+ 1. LANCER LE CLOUD (API + DASHBOARD) ET LE FOG-HUB  -  3 terminaux
+--------------------------------------------------------------------------
+
+TERMINAL 1 - l'API d'alertes (laisser ouvert)
+
+    cd C:\smart-surveillance\cloud-api
+    $env:MQTT_ENABLED="true"
+    .\.venv\Scripts\python.exe -m uvicorn alerts_api.main:create_app --factory --port 8000
+
+    -> MQTT_ENABLED : l'API ecoute les alertes du fog-hub (surveillance/+/hub/alerts).
+       Sans cette ligne, AUCUNE vraie alerte n'arrive au dashboard.
+    -> attendre : "subscribed to ..." (l'API ecoute les alertes du hub)
+    -> mode memoire : les alertes disparaissent quand on arrete l'API.
+
+
+TERMINAL 2 - le dashboard (laisser ouvert)
+
+    cd C:\smart-surveillance\dashboard
+    npm run dev
+
+    -> attendre : "Local: http://localhost:5173/"
+    -> ouvrir http://localhost:5173 dans le navigateur (plein ecran : F11).
+
+
+TERMINAL 3 - le FOG-HUB (le cerveau : transforme ce que voient les cameras en alertes)
+
+    cd C:\smart-surveillance\fog-hub
+    ..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl
+
+    -> attendre : "Fog-hub demarre : en attente des pistes des cameras"
+    -> regles : zone interdite (pieds dans la zone rouge 2 s), rodeur pres d'une
+       voiture (20 s), tour de 3 voitures (5 min), bagarre (pose : poignets >= 4,0),
+       personne au sol ; bonus nuit (21h-6h) et multi-cameras (meme type en 10 s).
+    -> gravite : bagarre vue par 1 camera = Suspecte ; confirmee par 2 cameras
+       = Critique + sirene locale (message "*** [ALARME LOCALE] ***" ici).
+    -> anti-spam : une alerte par camera et par type toutes les 30 s
+       (sauf si la situation devient plus grave).
+
+    ATTENTION : NE PLUS lancer cloud-api\scripts\demo_alerts.py --live pendant la
+    demo. Ce script envoie des alertes INVENTEES (toujours les memes 8 scenarios),
+    ce qui melange le faux et le vrai dans le dashboard.
+    (Il reste utile seul, pour montrer le dashboard sans les cameras : --seed.)
+
+
+--------------------------------------------------------------------------
+ 2. LANCER LE FOG (CAMERAS VIRTUELLES)  -  2 terminaux
+--------------------------------------------------------------------------
+
+TERMINAL 4 - le broker MQTT + le moniteur MQTT (a montrer au jury)
+
+    docker start mosquitto
+    cd C:\smart-surveillance\fog-edge
+    .\.venv\Scripts\python.exe simulation\mqtt_monitor.py
+
+    -> "docker start" repond "mosquitto" = OK.
+       Seulement si le conteneur n'existe pas encore :
+       docker run -d --name mosquitto -p 1883:1883 eclipse-mosquitto:2.0.20 mosquitto -c /mosquitto-no-auth.conf
+    -> le moniteur affiche un tableau mis a jour chaque seconde :
+
+       MQTT en direct - surveillance/parking-nord/#   (broker 127.0.0.1:1883)
+       Camera   Etat        Msg/s  Personnes  Vehicules  Pistes suivies
+       cam-01   ● online      4.3          3          0  #3 #2 #5
+       cam-02   ● online      4.7          3          1  #4 #5 #6 #2(car)
+       cam-03   ● online      4.3          3          0  #2 #5 #6
+       Derniers candidats envoyes au hub (QoS 1) :
+         20:50:15  cam-01  close_contact vitesse poignets 1.6
+
+    -> "○ offline" en rouge quand une camera s'arrete (message "last will").
+    -> Ctrl+C pour quitter le moniteur.
+
+
+TERMINAL 5 - les 3 cameras  (COMMANDE PRINCIPALE DE LA DEMO)
+
+    cd C:\smart-surveillance\fog-edge
+    .\.venv\Scripts\python.exe simulation\main.py --loop --pose
+
+    -> cam-01, cam-02, cam-03 : meme lieu (esplanade EPFL), 3 angles, 69 s.
+    -> --pose : YOLOv8n-pose regarde les bras quand 2 personnes sont proches
+       (candidat "fast_arms"). Le HUB decide : bagarre seulement si les
+       poignets vont a 4,0 ou plus. Sur EPFL (gens qui discutent : max 3,4)
+       -> 0 alerte violence. Les zones interdites sont dessinees en ROUGE.
+    -> --loop : les videos recommencent en boucle (pratique pendant la presentation).
+    -> LES 3 CAMERAS S'AFFICHENT EN DIRECT EN HAUT DU DASHBOARD
+       (http://localhost:5173), avec les boites et les numeros de piste.
+       Chaque camera diffuse son image : http://localhost:8101, 8102, 8103.
+    -> quand on clique une alerte, ses cameras sont encadrees en rouge
+       "dans l'alerte".
+    -> pas de fenetre a part par defaut ; pour en avoir aussi : ajouter --windows
+    -> demarrage des 3 a la meme milliseconde.
+    -> arreter : Ctrl+C dans le terminal.
+
+    -> resultat mesure (69 s) : environ 5 alertes "Intrusion" (Suspecte) quand
+       des gens marchent dans la bande rouge, avec la vraie image de la camera.
+       0 alerte critique.
+
+    BONUS (montrer la violence en direct) : 2 cameras sur des bagarres (airtlab).
+    a) dans le terminal 3, arreter le hub (Ctrl+C) et le relancer SANS zones :
+       ..\fog-edge\.venv\Scripts\python.exe run_hub.py
+    b) ici :
+       .\.venv\Scripts\python.exe simulation\main.py --pose --cameras cam-01 cam-02 --videos-dir ..\eval\videos\airtlab --zones-dir ..\eval\videos\airtlab
+    -> bagarre vue par 1 camera = Suspecte (50) ; vue par les 2 = Critique (65)
+       + "*** [ALARME LOCALE] ***" dans le terminal du hub.
+    -> attention : dans ces videos, certaines scenes "normales" sont de la danse
+       bras en l'air : une alerte Suspecte peut arriver. C'est une limite connue
+       (la pose ne voit que la vitesse des poignets).
+
+
+TERMINAL 6 (facultatif) - les messages MQTT bruts (JSON, defile tres vite)
+
+    docker exec mosquitto mosquitto_sub -t "surveillance/#" -v
+
+    -> ".../tracks"     : les pistes, environ 5 messages par seconde et par camera
+    -> ".../candidates" : fast_arms / person_down (seulement avec --pose)
+    -> ".../status"     : online / offline de chaque camera
+
+
+--------------------------------------------------------------------------
+ 3. SCENARIO DE LA DEMO (environ 8 minutes)
+--------------------------------------------------------------------------
+
+1) L'ARCHITECTURE (1 min)
+   - Montrer le haut du dashboard : Cameras -> Fog-edge -> Fog-hub -> Cloud.
+   - Phrase cle : "Le fog analyse la video sur place pour reagir vite,
+     economiser la bande passante et proteger la vie privee ; le cloud
+     centralise les alertes."
+
+2) LES 3 CAMERAS (3 min)  - commande principale du terminal 5
+   - Tout se passe dans le dashboard : les 3 cameras en direct en haut,
+     les alertes en dessous. Elles demarrent EN MEME TEMPS (barriere).
+   - Meme lieu, 3 angles : le meme groupe de 3 personnes est vu par les
+     3 cameras vers 15-35 s. Le montrer du doigt dans les 3 images.
+   - Montrer la bande ROUGE (zone interdite) sur les images. Quand une
+     personne y reste 2 s, une VRAIE alerte "Intrusion" (Suspecte) arrive
+     dans le dashboard, avec l'image de la camera a ce moment-la.
+     Dans le terminal 3 (hub) : la ligne "Alerte suspect intrusion ...".
+   - Cliquer cette alerte : sa camera s'encadre en rouge "dans l'alerte".
+   - Montrer aussi : des gens qui discutent et bougent les mains -> le hub
+     affiche "Candidat fast_arms" mais AUCUNE alerte (poignets < 4,0).
+   - Les numeros de piste (#1, #2...) restent les memes quand une personne
+     bouge : c'est ByteTrack.
+   - Montrer le terminal 4 (moniteur MQTT) : les 3 cameras "● online",
+     environ 5 messages par seconde chacune, personnes / vehicules vus,
+     numeros de piste (contrat track-event).
+   - Effet de demo : arreter les cameras (Ctrl+C terminal 5) -> elles passent
+     "○ offline" dans le moniteur ET "Hors ligne" dans le dashboard.
+   - Dire : "chaque camera detecte et suit ; elle ne decide rien.
+     C'est le hub qui combine les 3 vues et applique les regles".
+
+3) LA VIOLENCE (1 min, a l'oral ou avec le BONUS du terminal 5)
+   - Regle : bagarre vue par 1 camera = Suspecte ; la meme bagarre vue par
+     2 cameras en moins de 10 s = Critique + sirene locale.
+   - Seuil 4,0 choisi par MESURE : gens qui discutent = poignets 3,4 max ;
+     bagarres = 4,1 a 9,0.
+   - Message : "plusieurs cameras voient mieux qu'une, et on ne declenche
+     pas de critique sur une seule camera".
+
+4) LE DASHBOARD (3 min)
+   - Les 4 compteurs : Toutes / Critiques / Suspectes / Infos (cliquables).
+   - Cliquer une alerte "Violence" : images cles (1, 2, 3),
+     "Pourquoi cette alerte ?", score /100, cameras, delai fog -> cloud.
+   - Les alertes arrivent EN DIRECT, envoyees par le hub (pas de script).
+     Une alerte critique (BONUS violence) : bandeau rouge, la ligne clignote.
+   - Effet "coupure reseau" : le hub garde les alertes dans son outbox
+     (fog-hub\data\fog_hub_outbox.db) si le cloud est injoignable, puis les
+     envoie au retour ("Outbox videe : N alertes transmises au cloud").
+   - Filtrer : Type = Intrusion / Violence, Gravite = Suspecte / Critique.
+
+5) CONCLUSION
+   - "Le systeme signale des comportements suspects ; c'est toujours un
+     humain qui valide l'alerte."
+   - Limites honnetes : CPU sans carte graphique (3 a 5 images/s) ;
+     la pose ne voit que la vitesse des poignets (une danse bras en l'air
+     peut donner une alerte Suspecte) ; seuils a re-mesurer sur nos videos.
+
+
+--------------------------------------------------------------------------
+ 4. ARRETER TOUT A LA FIN
+--------------------------------------------------------------------------
+
+    Ctrl+C dans chaque terminal (API, dashboard, hub, moniteur, cameras).
+    docker stop mosquitto
+
+
+--------------------------------------------------------------------------
+ 5. PROBLEMES DEJA RENCONTRES (ET SOLUTIONS)
+--------------------------------------------------------------------------
+
+* "Le jeton && n'est pas un separateur d'instruction valide"
+    -> PowerShell 5.1 : taper les commandes une par une (ou separer par ;).
+
+* ".venv\Scripts\python : Le module .venv n'a pas pu etre charge"
+    -> il faut commencer par .\  :  .\.venv\Scripts\python.exe ...
+
+* "docker: Conflict. The container name /mosquitto is already in use"
+    -> pas grave : le conteneur existe deja, faire seulement : docker start mosquitto
+
+* "ModuleNotFoundError: No module named 'alerts_api'"
+    -> cd C:\smart-surveillance\cloud-api
+       .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+* "18 vulnerabilities" apres npm ci
+    -> elles touchent seulement les outils de dev (vite, vitest, eslint),
+       0 dans le site. Ne PAS lancer "npm audit fix --force" avant la demo.
+
+* Le dashboard affiche "API injoignable"
+    -> le terminal 1 (API) n'est pas lance ou s'est arrete.
+
+* Dans le dashboard, les cameras disent "Hors ligne"
+    -> le terminal 5 (cameras) n'est pas lance. Les lancer : elles passent
+       "En direct" toutes seules en quelques secondes.
+* Les images des cameras restent noires 2-3 secondes
+    -> normal : le temps que la premiere image arrive.
+
+* Les cameras tournent mais AUCUNE alerte n'arrive dans le dashboard
+    -> verifier 3 choses :
+       1. le terminal 3 (hub) est lance et affiche "Fog-hub demarre" ;
+       2. le terminal 1 a ete lance APRES $env:MQTT_ENABLED="true"
+          (sinon relancer l'API) ;
+       3. Mosquitto tourne : docker start mosquitto.
+    -> normal aussi : une intrusion demande 2 s dans la zone rouge, et une
+       meme alerte n'est pas repetee pendant 30 s (anti-spam).
+
+* Trop d'alertes violence (fausses alertes)
+    -> relancer le hub avec un seuil plus haut :
+       ..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl --fight-wrist-speed 5
+
+* Des alertes avec "Nuit" alors qu'on est le jour (ou l'inverse)
+    -> la nuit = 21h a 6h (heure du PC). Pour l'enlever : --night none
+
+* Les cameras disent "Broker MQTT injoignable"
+    -> docker start mosquitto (elles continuent de detecter quand meme).
+
+* "Video introuvable : ...\cam01.mp4"
+    -> les videos ne sont pas dans eval\videos (elles ne sont pas dans git).
+       Voir eval\README.md pour les recuperer.
+
+* Pas de fenetre video qui s'ouvre
+    -> OpenCV "headless" installe. Dans fog-edge :
+       .\.venv\Scripts\python.exe -m pip uninstall -y opencv-python-headless
+       .\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps opencv-python
+
+
+--------------------------------------------------------------------------
+ 6. PREMIERE INSTALLATION (une seule fois)
+--------------------------------------------------------------------------
+
+FOG-EDGE (cameras) :
+    cd C:\smart-surveillance\fog-edge
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+    .\.venv\Scripts\python.exe -m pip uninstall -y opencv-python-headless
+    .\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps opencv-python
+    New-Item -ItemType Directory -Force models
+    .\.venv\Scripts\python.exe -c "from ultralytics import YOLO; import os, shutil; YOLO('yolov8n.pt'); os.path.exists('yolov8n.pt') and shutil.move('yolov8n.pt', 'models/yolov8n.pt')"
+    .\.venv\Scripts\python.exe -c "from ultralytics import YOLO; import os, shutil; YOLO('yolov8n-pose.pt'); os.path.exists('yolov8n-pose.pt') and shutil.move('yolov8n-pose.pt', 'models/yolov8n-pose.pt')"
+
+CLOUD-API :
+    cd C:\smart-surveillance\cloud-api
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+DASHBOARD :
+    cd C:\smart-surveillance\dashboard
+    npm ci
+
+VIDEOS : voir eval\README.md (EPFL Campus + airtlab, a citer dans le rapport).
+
+
+--------------------------------------------------------------------------
+ 7. ETAPE SUIVANTE : REMPLACER PAR VOS PROPRES VIDEOS
+--------------------------------------------------------------------------
+
+Le code ne change pas : il suffit de remplacer les 3 fichiers.
+
+1) FILMER (3 telephones, environ 1 h 30, voir le plan de tournage)
+   - 3 telephones autour de la meme voiture, a 3 angles differents,
+     en hauteur si possible, comme de vraies cameras de surveillance.
+   - Meme reglage partout : paysage, 1080p, 25 ou 30 i/s.
+   - Au debut de chaque prise : un CLAP des mains visible par les 3 telephones
+     (pour synchroniser les 3 videos).
+   - Scenes : normal, rodeur, vol (portiere + sac), bagarre lente, personne au sol.
+   - Demander l'autorisation de l'ecole et prevenir les gens autour.
+
+2) PREPARER LES FICHIERS
+   - Nommer les videos exactement : cam01.mp4, cam02.mp4, cam03.mp4
+     (telephone 1 = cam01, telephone 2 = cam02, telephone 3 = cam03).
+   - Couper les 3 videos au clap pour qu'elles commencent au meme instant
+     (Claude peut le faire automatiquement : lui donner les 3 fichiers bruts).
+
+3) LES METTRE EN PLACE
+   - Garder les videos EPFL : les deplacer dans eval\videos\epfl\
+   - Mettre vos 3 videos dans eval\videos\
+   - Ou les mettre dans eval\videos\enis\ et lancer :
+     .\.venv\Scripts\python.exe simulation\main.py --loop --videos-dir ..\eval\videos\enis
+
+4) A AMELIORER ENSUITE
+   - Dessiner les zones de VOTRE parking (zone interdite, places) en pixels
+     de l'image, dans un dossier comme fog-edge\config\epfl\ :
+     cam-01.zones.yaml, cam-02.zones.yaml, cam-03.zones.yaml
+     puis lancer cameras ET hub avec --zones-dir sur ce dossier.
+   - Re-mesurer le seuil bagarre (--fight-wrist-speed, 4,0 aujourd'hui) sur
+     vos videos : de LONGUES scenes normales (gens qui parlent, qui passent)
+     et des bagarres lentes jouees.
+   - Annoter le debut et la fin de chaque scene (eval\annotations) pour
+     mesurer : bonnes alertes, alertes ratees, fausses alertes.
+   - Vos videos sont a vous : pas de licence a citer, on peut les montrer
+     partout (flouter les passants si on publie).
+
+==========================================================================

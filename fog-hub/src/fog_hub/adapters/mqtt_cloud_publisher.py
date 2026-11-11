@@ -4,14 +4,10 @@ import json
 import logging
 from typing import Any
 
-logger = logging.getLogger(__name__)
+import paho.mqtt.client as mqtt  # dépendance obligatoire du hub (pyproject.toml)
+from paho.mqtt.enums import CallbackAPIVersion
 
-try:
-    import paho.mqtt.client as mqtt
-    from paho.mqtt.enums import CallbackAPIVersion  # type: ignore[attr-defined]
-    _PAHO_V2 = True
-except ImportError:
-    _PAHO_V2 = False
+logger = logging.getLogger(__name__)
 
 
 class MQTTCloudPublisher:
@@ -28,10 +24,9 @@ class MQTTCloudPublisher:
         self.client_id = client_id
         self._connected = False
 
-        if _PAHO_V2:
-            self._client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id=self.client_id)
-        else:
-            self._client = mqtt.Client(client_id=self.client_id)  # type: ignore[call-arg]
+        self._client = mqtt.Client(
+            CallbackAPIVersion.VERSION2, client_id=self.client_id
+        )
 
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect
@@ -41,7 +36,12 @@ class MQTTCloudPublisher:
             self._client.connect_async(self.host, self.port, keepalive=60)
             self._client.loop_start()
         except Exception as e:
-            logger.warning("Échec de connexion au courtier MQTT cloud (%s:%d): %s", self.host, self.port, e)
+            logger.warning(
+                "Échec de connexion au courtier MQTT cloud (%s:%d): %s",
+                self.host,
+                self.port,
+                e,
+            )
             self._connected = False
 
     def disconnect(self) -> None:
@@ -62,11 +62,12 @@ class MQTTCloudPublisher:
         if info.rc != mqtt.MQTT_ERR_SUCCESS and not self._connected:
             raise ConnectionError(f"MQTT publish failed with code {info.rc}")
 
-    def _on_connect(self, client: Any, userdata: Any, flags: Any, rc: Any, *args: Any) -> None:
+    def _on_connect(
+        self, client: Any, userdata: Any, flags: Any, rc: Any, *args: Any
+    ) -> None:
         self._connected = True
         logger.info("Connecté au courtier MQTT cloud (%s:%d)", self.host, self.port)
 
     def _on_disconnect(self, client: Any, userdata: Any, *args: Any) -> None:
         self._connected = False
         logger.warning("Déconnecté du courtier MQTT cloud")
-

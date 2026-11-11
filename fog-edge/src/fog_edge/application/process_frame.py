@@ -2,8 +2,8 @@
 
 import time
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
+
 from fog_edge.domain.detection import Frame, Track
 from fog_edge.domain.ports import (
     CandidatePublisher,
@@ -21,11 +21,12 @@ from fog_edge.domain.zones import ZoneChecker
 @dataclass
 class ProcessFrameUseCase:
     """Orchestrates per-frame detection, tracking, streaming, and pose trigger."""
+
     camera_id: str
     tracker: Tracker
     track_publisher: TrackPublisher
     candidate_publisher: CandidatePublisher
-    pose_estimator: PoseEstimator
+    pose_estimator: Optional[PoseEstimator]  # None quand POSE_ENABLED=false
     ring_buffer: RingBuffer
     pose_trigger: PoseTrigger
     zone_checker: ZoneChecker
@@ -68,13 +69,17 @@ class ProcessFrameUseCase:
         )
 
         # 5. Check trigger for pose estimation
-        should_run_pose, relevant_ids, completed_sessions = self.pose_trigger.should_run_pose(
-            tracks=tracks,
-            now=frame.timestamp,
+        should_run_pose, relevant_ids, completed_sessions = (
+            self.pose_trigger.should_run_pose(
+                tracks=tracks,
+                now=frame.timestamp,
+            )
         )
 
         # 6. Execute pose use case if active or completed sessions exist
-        if (should_run_pose or completed_sessions) and self.run_pose_use_case is not None:
+        if (
+            should_run_pose or completed_sessions
+        ) and self.run_pose_use_case is not None:
             self.run_pose_use_case.execute(
                 frame=frame,
                 tracks=tracks,
@@ -83,4 +88,3 @@ class ProcessFrameUseCase:
             )
 
         return tracks
-

@@ -1,14 +1,14 @@
 """YOLOv8n + ByteTrack object tracking adapter."""
 
 import logging
-from typing import Sequence
+from typing import Any, Sequence
+
 from fog_edge.domain.detection import BBox, Frame, Label, Track
-from fog_edge.domain.ports import Tracker
 
 logger = logging.getLogger(__name__)
 
 try:
-    from ultralytics import YOLO
+    from ultralytics.models import YOLO
 except ImportError:
     YOLO = None  # type: ignore
 
@@ -43,19 +43,30 @@ class YoloTracker:
         self.model = YOLO(model_path)
         self.tracked_classes = list(COCO_CLASSES_MAP.keys())
 
+    def warmup(self) -> None:
+        """Runs one inference on a blank image: the first YOLO call initialises PyTorch
+        and can take several seconds, which must not happen once the video has started.
+        """
+        import numpy as np
+
+        blank = np.zeros((self.input_size, self.input_size, 3), dtype=np.uint8)
+        self.model.predict(blank, imgsz=self.input_size, verbose=False)
+
     def update(self, frame: Frame) -> Sequence[Track]:
         """Runs tracking on the provided frame image and returns persistent tracks."""
         if frame.image is None:
             return []
 
-        results = self.model.track(
-            source=frame.image,
-            persist=True,
-            tracker=self.tracker_config,
-            classes=self.tracked_classes,
-            conf=self.confidence,
-            imgsz=self.input_size,
-            verbose=False,
+        results: list[Any] = list(
+            self.model.track(
+                source=frame.image,
+                persist=True,
+                tracker=self.tracker_config,
+                classes=self.tracked_classes,
+                conf=self.confidence,
+                imgsz=self.input_size,
+                verbose=False,
+            )
         )
 
         tracks: list[Track] = []
@@ -79,7 +90,12 @@ class YoloTracker:
             conf = float(box.conf.item())
 
             xyxy = box.xyxy[0].tolist()
-            bbox = BBox(x1=float(xyxy[0]), y1=float(xyxy[1]), x2=float(xyxy[2]), y2=float(xyxy[3]))
+            bbox = BBox(
+                x1=float(xyxy[0]),
+                y1=float(xyxy[1]),
+                x2=float(xyxy[2]),
+                y2=float(xyxy[3]),
+            )
 
             tracks.append(
                 Track(
@@ -91,4 +107,3 @@ class YoloTracker:
             )
 
         return tracks
-

@@ -182,6 +182,91 @@ body {
   }
 }
 
+/* --- Caméras en direct --- */
+
+.camera-wall {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .camera-wall {
+    grid-template-columns: 1fr;
+  }
+}
+
+.camera-tile {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.camera-tile.highlighted {
+  border-color: var(--critical);
+  box-shadow: 0 0 0 2px var(--critical);
+}
+
+.camera-tile figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.camera-name {
+  font-weight: 700;
+}
+
+.camera-alert {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--critical);
+  color: #fff;
+  font-size: 0.75rem;
+}
+
+.camera-status {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.camera-status.on {
+  color: var(--ok);
+}
+
+.camera-status.on::before {
+  content: "● ";
+}
+
+.camera-view {
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.camera-view img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.camera-offline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  padding: 12px;
+  color: #9aa4b2;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 /* --- Compteurs --- */
 
 .summary {

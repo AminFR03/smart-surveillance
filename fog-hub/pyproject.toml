@@ -34,6 +34,9 @@ fog-hub = "fog_hub.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+fog_hub = ["assets/*.jpg"]
+
 [tool.ruff]
 line-length = 88
 target-version = "py312"
@@ -64,4 +67,3 @@ pythonpath = ["src"]
 markers = [
     "integration: integration tests requiring docker/testcontainers",
 ]
-
