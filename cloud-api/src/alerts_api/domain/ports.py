@@ -11,8 +11,11 @@ class AlertQuery:
     """Filtres de GET /alerts ; les alertes sont triées de la plus récente à la plus ancienne."""
 
     site: str | None = None
-    camera_id: str | None = None
-    label: str | None = None
+    camera_id: str | None = None  # l'alerte correspond si cette caméra est dans `cameras`
+    event_type: str | None = None
+    severity: str | None = None
+    zone: str | None = None
+    min_score: int | None = None
     detected_from: datetime | None = None
     detected_to: datetime | None = None
     limit: int = 50
@@ -43,7 +46,7 @@ class PhotoStorage(Protocol):
     def load(self, key: str) -> bytes: ...
 
     def temporary_url(self, key: str) -> str | None:
-        """Lien de courte durée vers la photo, ou None si le stockage n'en fournit pas."""
+        """Lien de courte durée vers l'image, ou None si le stockage n'en fournit pas."""
         ...
 
 

@@ -5,75 +5,114 @@ from uuid import UUID
 
 from alerts_api.domain.errors import InvalidAlert
 
-ALLOWED_LABELS: frozenset[str] = frozenset({"person", "car", "truck", "motorcycle", "bus"})
+EVENT_TYPES: frozenset[str] = frozenset({"loitering", "intrusion", "violence", "vehicle_theft"})
+SEVERITIES: frozenset[str] = frozenset({"info", "suspect", "critical"})
+# Codes fixes des règles du hub (docs/rules.md).
+BONUS_REASONS: frozenset[str] = frozenset({"night", "multi_camera"})
+REASONS: frozenset[str] = BONUS_REASONS | {
+    "loitering_near_car",
+    "vehicle_tour",
+    "restricted_zone",
+    "vehicle_intrusion",
+    "vehicle_theft",
+    "fight",
+    "person_down",
+    "vehicle_impact",
+}
+SUSPECT_FROM_SCORE = 30
+CRITICAL_FROM_SCORE = 60
+MAX_KEYFRAMES = 3
 MAX_PHOTO_BYTES = 150 * 1024
 JPEG_MAGIC = b"\xff\xd8\xff"
 
 _IDENTIFIER = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 
-@dataclass(frozen=True)
-class BoundingBox:
-    x1: int
-    y1: int
-    x2: int
-    y2: int
-
-    def __post_init__(self) -> None:
-        if min(self.x1, self.y1, self.x2, self.y2) < 0:
-            raise InvalidAlert("bbox coordinates must be non-negative")
-        if self.x1 >= self.x2 or self.y1 >= self.y2:
-            raise InvalidAlert("bbox must satisfy x1 < x2 and y1 < y2")
-
-    @classmethod
-    def from_list(cls, values: list[int] | tuple[int, ...]) -> "BoundingBox":
-        if len(values) != 4:
-            raise InvalidAlert("bbox must have exactly 4 values")
-        return cls(*values)
-
-    def as_list(self) -> list[int]:
-        return [self.x1, self.y1, self.x2, self.y2]
+def severity_for(score: int) -> str:
+    if score >= CRITICAL_FROM_SCORE:
+        return "critical"
+    if score >= SUSPECT_FROM_SCORE:
+        return "suspect"
+    return "info"
 
 
 @dataclass(frozen=True)
 class Alert:
-    """Une détection confirmée par un nœud fog. `event_id` est aussi son identifiant."""
+    """Une alerte finale du fog-hub. `event_id` est aussi son identifiant ; elle n'est jamais
+    modifiée après réception."""
 
     event_id: UUID
     site: str
-    camera_id: str
-    fog_node: str
-    label: str
-    confidence: float
-    bbox: BoundingBox
+    hub_node: str
+    event_type: str
+    severity: str
+    score: int
+    reasons: tuple[str, ...]
+    cameras: tuple[str, ...]
+    track_ids: tuple[int, ...]
+    zone: str | None
     detected_at: datetime
-    photo_key: str
     received_at: datetime
+    keyframe_keys: tuple[str, ...]
+    clip_available: bool
 
     def __post_init__(self) -> None:
-        for field_name in ("site", "camera_id", "fog_node"):
-            value = getattr(self, field_name)
-            if not _IDENTIFIER.match(value):
-                raise InvalidAlert(f"{field_name} must match {_IDENTIFIER.pattern}: {value!r}")
-        if self.label not in ALLOWED_LABELS:
-            raise InvalidAlert(f"label {self.label!r} is not one of {sorted(ALLOWED_LABELS)}")
-        if not 0.0 <= self.confidence <= 1.0:
-            raise InvalidAlert(f"confidence must be between 0 and 1: {self.confidence}")
+        for field_name in ("site", "hub_node"):
+            _require_identifier(getattr(self, field_name), field_name)
+        if self.zone is not None:
+            _require_identifier(self.zone, "zone")
+        if self.event_type not in EVENT_TYPES:
+            raise InvalidAlert(
+                f"event_type {self.event_type!r} is not one of {sorted(EVENT_TYPES)}"
+            )
+        if not 0 <= self.score <= 100:
+            raise InvalidAlert(f"score must be between 0 and 100: {self.score}")
+        if self.severity != severity_for(self.score):
+            raise InvalidAlert(
+                f"severity {self.severity!r} does not match score {self.score} "
+                f"(expected {severity_for(self.score)!r})"
+            )
+        self._check_reasons()
+        _require_unique_non_empty(self.cameras, "cameras")
+        for camera in self.cameras:
+            _require_identifier(camera, "cameras")
+        if len(set(self.track_ids)) != len(self.track_ids) or min(self.track_ids, default=0) < 0:
+            raise InvalidAlert("track_ids must be unique non-negative integers")
         _require_utc(self.detected_at, "detected_at")
         _require_utc(self.received_at, "received_at")
-        if not self.photo_key:
-            raise InvalidAlert("photo_key must not be empty")
+        if not 1 <= len(self.keyframe_keys) <= MAX_KEYFRAMES or not all(self.keyframe_keys):
+            raise InvalidAlert(f"an alert needs 1 to {MAX_KEYFRAMES} keyframe keys")
+
+    def _check_reasons(self) -> None:
+        _require_unique_non_empty(self.reasons, "reasons")
+        unknown = set(self.reasons) - REASONS
+        if unknown:
+            raise InvalidAlert(f"unknown reasons {sorted(unknown)}, expected {sorted(REASONS)}")
+        if set(self.reasons) <= BONUS_REASONS:
+            raise InvalidAlert(
+                f"reasons {sorted(BONUS_REASONS)} are bonuses and never enough alone"
+            )
 
 
-def photo_key_for(site: str, camera_id: str, event_id: UUID) -> str:
-    return f"{site}/{camera_id}/{event_id}.jpg"
+def keyframe_key_for(site: str, event_id: UUID, index: int) -> str:
+    return f"{site}/{event_id}/keyframe-{index}.jpg"
 
 
 def validate_photo(photo: bytes) -> None:
     if not photo.startswith(JPEG_MAGIC):
-        raise InvalidAlert("photo must be a JPEG image")
+        raise InvalidAlert("keyframe must be a JPEG image")
     if len(photo) > MAX_PHOTO_BYTES:
-        raise InvalidAlert(f"photo is {len(photo)} bytes, maximum is {MAX_PHOTO_BYTES}")
+        raise InvalidAlert(f"keyframe is {len(photo)} bytes, maximum is {MAX_PHOTO_BYTES}")
+
+
+def _require_identifier(value: str, field_name: str) -> None:
+    if not _IDENTIFIER.match(value):
+        raise InvalidAlert(f"{field_name} must match {_IDENTIFIER.pattern}: {value!r}")
+
+
+def _require_unique_non_empty(values: tuple[object, ...], field_name: str) -> None:
+    if not values or len(set(values)) != len(values):
+        raise InvalidAlert(f"{field_name} must be a non-empty list without duplicates")
 
 
 def _require_utc(value: datetime, field_name: str) -> None:

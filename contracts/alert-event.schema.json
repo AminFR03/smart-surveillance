@@ -2,78 +2,145 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/AminFR03/smart-surveillance/contracts/alert-event.schema.json",
   "title": "AlertEvent",
-  "description": "Événement d'alerte publié par un nœud fog sur surveillance/{site}/{camera_id}/alerts (QoS 1, non retained). Même corps pour POST /alerts.",
+  "description": "Alerte finale publiée par le fog-hub sur surveillance/{site}/hub/alerts (QoS 1, non retained). Même corps pour POST /alerts. Une alerte envoyée n'est jamais modifiée : si la situation s'aggrave, le hub publie une nouvelle alerte avec un nouvel event_id.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
     "event_id",
     "site",
-    "camera_id",
-    "fog_node",
-    "label",
-    "confidence",
-    "bbox",
+    "hub_node",
+    "event_type",
+    "severity",
+    "score",
+    "reasons",
+    "cameras",
+    "track_ids",
+    "zone",
     "detected_at",
-    "photo_jpeg_base64"
+    "keyframes_jpeg_base64",
+    "clip_available"
   ],
-  "properties": {
-    "schema_version": {
-      "description": "Version du contrat. Toute rupture incrémente ce numéro.",
-      "const": 1
-    },
-    "event_id": {
-      "description": "UUID généré par le fog. Clé d'idempotence : le cloud ignore un event_id déjà reçu.",
-      "type": "string",
-      "format": "uuid",
-      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-    },
-    "site": {
-      "description": "Identifiant du lieu, identique au segment {site} du topic.",
+  "$defs": {
+    "identifier": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
     },
-    "camera_id": {
-      "description": "Identifiant de la caméra, identique au segment {camera_id} du topic.",
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
-    },
-    "fog_node": {
-      "description": "Nom du nœud fog qui a produit l'événement.",
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
-    },
-    "label": {
-      "description": "Classe détectée par YOLO.",
-      "type": "string",
-      "enum": ["person", "car", "truck", "motorcycle", "bus"]
-    },
-    "confidence": {
-      "description": "Score de confiance du détecteur.",
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1
-    },
-    "bbox": {
-      "description": "Boîte englobante [x1, y1, x2, y2] en pixels de l'image d'origine, avec x1 < x2 et y1 < y2.",
-      "type": "array",
-      "items": { "type": "integer", "minimum": 0 },
-      "minItems": 4,
-      "maxItems": 4
-    },
-    "detected_at": {
-      "description": "Heure de détection au nœud fog, ISO 8601 UTC (suffixe Z). Conservée lors d'un rejeu de l'outbox.",
-      "type": "string",
-      "format": "date-time",
-      "pattern": "Z$"
-    },
-    "photo_jpeg_base64": {
-      "description": "Photo JPEG encodée en base64 : 640 px de large maximum, moins de 150 Ko une fois décodée (≈ 204 800 caractères base64).",
+    "jpegBase64": {
+      "description": "Image JPEG encodée en base64 : 640 px de large maximum, moins de 150 Ko une fois décodée (≈ 204 800 caractères base64).",
       "type": "string",
       "contentEncoding": "base64",
       "contentMediaType": "image/jpeg",
       "minLength": 4,
       "maxLength": 204800
     }
-  }
+  },
+  "properties": {
+    "schema_version": {
+      "description": "Version du contrat. Toute rupture incrémente ce numéro.",
+      "const": 2
+    },
+    "event_id": {
+      "description": "UUID généré par le hub. Clé d'idempotence : le cloud ignore un event_id déjà reçu.",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "site": {
+      "description": "Identifiant du lieu, identique au segment {site} du topic.",
+      "$ref": "#/$defs/identifier"
+    },
+    "hub_node": {
+      "description": "Nom du nœud fog-hub qui a produit l'alerte.",
+      "$ref": "#/$defs/identifier"
+    },
+    "event_type": {
+      "description": "Type d'événement déduit des règles du hub.",
+      "type": "string",
+      "enum": ["loitering", "intrusion", "violence", "vehicle_theft"]
+    },
+    "severity": {
+      "description": "Gravité, toujours cohérente avec score : info < 30, suspect 30 à 59, critical ≥ 60.",
+      "type": "string",
+      "enum": ["info", "suspect", "critical"]
+    },
+    "score": {
+      "description": "Somme des points des règles actives, plafonnée à 100 (docs/rules.md).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "reasons": {
+      "description": "Codes fixes des règles actives (docs/rules.md). night et multi_camera sont des bonus : ils ne suffisent jamais seuls.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "loitering_near_car",
+          "vehicle_tour",
+          "restricted_zone",
+          "vehicle_intrusion",
+          "vehicle_theft",
+          "fight",
+          "person_down",
+          "vehicle_impact",
+          "night",
+          "multi_camera"
+        ]
+      },
+      "contains": {
+        "not": { "enum": ["night", "multi_camera"] }
+      }
+    },
+    "cameras": {
+      "description": "Caméras qui ont vu l'événement.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/identifier" }
+    },
+    "track_ids": {
+      "description": "Pistes (ByteTrack) concernées. Peut être vide si la règle ne porte pas sur une piste.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 0 }
+    },
+    "zone": {
+      "description": "Zone de contracts/zones.schema.json où l'événement a lieu, ou null.",
+      "oneOf": [{ "$ref": "#/$defs/identifier" }, { "type": "null" }]
+    },
+    "detected_at": {
+      "description": "Heure de la première détection au fog, ISO 8601 UTC (suffixe Z). Conservée lors d'un rejeu de l'outbox.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "keyframes_jpeg_base64": {
+      "description": "1 à 3 images clés, envoyées tout de suite. Le clip vidéo suit plus tard (PUT /alerts/{event_id}/clip).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/jpegBase64" }
+    },
+    "clip_available": {
+      "description": "Vrai si le hub a déjà un clip pour cette alerte et va l'envoyer.",
+      "type": "boolean"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "severity": { "const": "info" } } },
+      "then": { "properties": { "score": { "maximum": 29 } } }
+    },
+    {
+      "if": { "properties": { "severity": { "const": "suspect" } } },
+      "then": { "properties": { "score": { "minimum": 30, "maximum": 59 } } }
+    },
+    {
+      "if": { "properties": { "severity": { "const": "critical" } } },
+      "then": { "properties": { "score": { "minimum": 60 } } }
+    }
+  ]
 }

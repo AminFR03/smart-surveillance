@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from alerts_api.application.get_alert import GetAlert, GetAlertPhoto
+from alerts_api.application.get_alert import GetAlert, GetKeyframe
 from alerts_api.application.ingest_alert import IngestAlert
 from alerts_api.application.list_alerts import ListAlerts
 from alerts_api.domain.ports import AlertRepository, Clock, PhotoStorage
@@ -19,7 +19,7 @@ class Services:
     ingest: IngestAlert
     list_alerts: ListAlerts
     get_alert: GetAlert
-    get_photo: GetAlertPhoto
+    get_keyframe: GetKeyframe
     metrics: Metrics
     check_ready: Callable[[], None] = _always_ready
 
@@ -36,7 +36,7 @@ class Services:
             ingest=IngestAlert(repository, photos, clock),
             list_alerts=ListAlerts(repository),
             get_alert=GetAlert(repository),
-            get_photo=GetAlertPhoto(repository, photos),
+            get_keyframe=GetKeyframe(repository, photos),
             metrics=metrics or Metrics(),
             check_ready=check_ready,
         )

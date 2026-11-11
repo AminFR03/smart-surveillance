@@ -57,7 +57,7 @@ class TopicMismatch(ValueError):
 
 
 def _check_topic_matches(topic: str, event: AlertEventIn) -> None:
-    expected = f"surveillance/{event.site}/{event.camera_id}/alerts"
+    expected = f"surveillance/{event.site}/hub/alerts"
     if topic != expected:
         raise TopicMismatch(f"topic {topic!r} does not match payload ({expected!r})")
 

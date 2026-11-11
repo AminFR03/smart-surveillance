@@ -59,7 +59,7 @@ python scripts/export_openapi.py
 | `MQTT_ENABLED` | `false` | Démarrer l'abonné MQTT |
 | `MQTT_HOST` / `MQTT_PORT` | `localhost` / `1883` | Courtier Mosquitto |
 | `MQTT_USERNAME` / `MQTT_PASSWORD` | — | Identifiants du courtier, si activés |
-| `MQTT_TOPIC` | `$share/alerts-api/surveillance/+/+/alerts` | Abonnement (partagé entre réplicas) |
+| `MQTT_TOPIC` | `$share/alerts-api/surveillance/+/hub/alerts` | Abonnement (partagé entre réplicas) |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Origines autorisées (dashboard en dev) |
 | `LOG_LEVEL` | `INFO` | Niveau de journalisation |
 

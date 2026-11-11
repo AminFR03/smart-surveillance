@@ -1,12 +1,26 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "event_id": "7b0f6f0e-5f5b-4f0e-9a3e-1c2d3e4f5a6b",
   "site": "parking-nord",
-  "camera_id": "cam-01",
-  "fog_node": "fog-1",
-  "label": "person",
-  "confidence": 0.87,
-  "bbox": [120, 80, 340, 460],
-  "detected_at": "2026-11-01T12:25:03Z",
-  "photo_jpeg_base64": "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
+  "hub_node": "hub-1",
+  "event_type": "loitering",
+  "severity": "suspect",
+  "score": 35,
+  "reasons": [
+    "loitering_near_car",
+    "night"
+  ],
+  "cameras": [
+    "cam-01",
+    "cam-02"
+  ],
+  "track_ids": [
+    12
+  ],
+  "zone": "zone-b",
+  "detected_at": "2026-11-20T22:14:03Z",
+  "keyframes_jpeg_base64": [
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
+  ],
+  "clip_available": false
 }

@@ -3,23 +3,27 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-from alerts_api.domain.alert import Alert, BoundingBox, photo_key_for, validate_photo
+from alerts_api.domain.alert import Alert, keyframe_key_for, validate_photo
 from alerts_api.domain.ports import AlertRepository, Clock, PhotoStorage
 
 
 @dataclass(frozen=True)
 class NewAlert:
-    """Événement reçu du fog, photo déjà décodée."""
+    """Alerte reçue du fog-hub, images clés déjà décodées."""
 
     event_id: UUID
     site: str
-    camera_id: str
-    fog_node: str
-    label: str
-    confidence: float
-    bbox: list[int]
+    hub_node: str
+    event_type: str
+    severity: str
+    score: int
+    reasons: list[str]
+    cameras: list[str]
+    track_ids: list[int]
+    zone: str | None
     detected_at: datetime
-    photo: bytes
+    keyframes: list[bytes]
+    clip_available: bool
 
 
 class IngestOutcome(Enum):
@@ -34,9 +38,9 @@ class IngestResult:
 
 
 class IngestAlert:
-    """Recevoir l'événement → stocker la photo → enregistrer l'alerte.
+    """Recevoir l'alerte → stocker les images clés → enregistrer l'alerte.
 
-    Idempotent : un event_id déjà reçu (livraison QoS 1 en double, rejeu de l'outbox du fog)
+    Idempotent : un event_id déjà reçu (livraison QoS 1 en double, rejeu de l'outbox du hub)
     est ignoré sans réécrire quoi que ce soit.
     """
 
@@ -52,18 +56,27 @@ class IngestAlert:
         alert = Alert(
             event_id=new.event_id,
             site=new.site,
-            camera_id=new.camera_id,
-            fog_node=new.fog_node,
-            label=new.label,
-            confidence=new.confidence,
-            bbox=BoundingBox.from_list(new.bbox),
+            hub_node=new.hub_node,
+            event_type=new.event_type,
+            severity=new.severity,
+            score=new.score,
+            reasons=tuple(new.reasons),
+            cameras=tuple(new.cameras),
+            track_ids=tuple(new.track_ids),
+            zone=new.zone,
             detected_at=new.detected_at,
-            photo_key=photo_key_for(new.site, new.camera_id, new.event_id),
             received_at=self._clock.now(),
+            keyframe_keys=tuple(
+                keyframe_key_for(new.site, new.event_id, index)
+                for index in range(len(new.keyframes))
+            ),
+            clip_available=new.clip_available,
         )
-        validate_photo(new.photo)
+        for keyframe in new.keyframes:
+            validate_photo(keyframe)
 
-        self._photos.save(alert.photo_key, new.photo)
+        for key, keyframe in zip(alert.keyframe_keys, new.keyframes, strict=True):
+            self._photos.save(key, keyframe)
         if not self._repository.add(alert):
             return IngestResult(IngestOutcome.DUPLICATE, new.event_id)
         return IngestResult(IngestOutcome.STORED, new.event_id)

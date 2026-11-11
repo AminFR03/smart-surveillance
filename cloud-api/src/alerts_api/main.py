@@ -20,9 +20,9 @@ from alerts_api.adapters.outbound.postgres_repository import PostgresAlertReposi
 from alerts_api.adapters.outbound.system_clock import SystemClock
 from alerts_api.config import Settings
 from alerts_api.container import Services
-from alerts_api.domain.errors import AlertNotFound, InvalidAlert, InvalidQuery
+from alerts_api.domain.errors import AlertNotFound, InvalidAlert, InvalidQuery, KeyframeNotFound
 
-API_VERSION = "1.0.0"
+API_VERSION = "2.0.0"
 
 
 def build_services(settings: Settings) -> Services:
@@ -83,7 +83,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app = FastAPI(
         title="Alerts API",
         version=API_VERSION,
-        description="Reçoit les alertes des nœuds fog, stocke les photos dans MinIO et les "
+        description="Reçoit les alertes du fog-hub, stocke les images clés dans MinIO et les "
         "métadonnées dans PostgreSQL, et les expose au tableau de bord.",
         lifespan=lifespan,
     )
@@ -103,7 +103,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
 
 def _register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AlertNotFound)
-    async def not_found(_request: Request, exc: AlertNotFound) -> JSONResponse:
+    @app.exception_handler(KeyframeNotFound)
+    async def not_found(_request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": str(exc)})
 
     @app.exception_handler(InvalidAlert)

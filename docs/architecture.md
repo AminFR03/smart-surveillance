@@ -50,7 +50,7 @@ couverture (les tests du domaine et de l'application tournent sans aucun service
 
 ## Parcours d'une alerte
 
-1. Le fog publie l'événement sur `surveillance/{site}/{camera_id}/alerts` (QoS 1).
+1. Le fog-hub publie l'alerte sur `surveillance/{site}/hub/alerts` (QoS 1).
 2. `MqttAlertSubscriber` le reçoit ; `AlertMessageHandler` valide le JSON contre le contrat
    (`AlertEventIn`) et vérifie que le topic correspond au corps.
 3. `IngestAlert` :

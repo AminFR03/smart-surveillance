@@ -8,7 +8,7 @@ from alerts_api.adapters.outbound.in_memory import InMemoryAlertRepository, InMe
 from alerts_api.container import Services
 from tests.builders import FixedClock, an_event_payload
 
-TOPIC = "surveillance/parking-nord/cam-01/alerts"
+TOPIC = "surveillance/parking-nord/hub/alerts"
 
 
 @pytest.fixture
@@ -46,11 +46,12 @@ def test_ignores_a_replayed_message(handler: AlertMessageHandler, services: Serv
     [
         b"not json",
         b"{}",
-        encode(an_event_payload(schema_version=2)),
-        encode(an_event_payload(label="dog")),
-        encode(an_event_payload(photo_jpeg_base64="iVBORw0KGgo=")),
+        encode(an_event_payload(schema_version=1)),
+        encode(an_event_payload(event_type="theft")),
+        encode(an_event_payload(keyframes_jpeg_base64=["iVBORw0KGgo="])),
+        encode(an_event_payload(reasons=["night"])),
     ],
-    ids=["broken-json", "empty-object", "wrong-version", "unknown-label", "not-a-jpeg"],
+    ids=["broken-json", "empty-object", "v1", "unknown-type", "not-a-jpeg", "bonus-only"],
 )
 def test_rejects_invalid_messages_without_raising(
     handler: AlertMessageHandler, services: Services, payload: bytes
@@ -59,12 +60,17 @@ def test_rejects_invalid_messages_without_raising(
     assert 'alerts_rejected_total{source="mqtt"} 1.0' in services.metrics.render().decode()
 
 
-def test_rejects_a_message_published_on_another_camera_topic(
-    handler: AlertMessageHandler, repository: InMemoryAlertRepository
+@pytest.mark.parametrize(
+    "topic",
+    ["surveillance/entree/hub/alerts", "surveillance/parking-nord/cam-01/alerts"],
+    ids=["other-site", "v1-camera-topic"],
+)
+def test_rejects_a_message_published_on_the_wrong_topic(
+    handler: AlertMessageHandler, repository: InMemoryAlertRepository, topic: str
 ) -> None:
-    payload = an_event_payload(camera_id="cam-01")
+    payload = an_event_payload(site="parking-nord")
 
-    outcome = handler.handle("surveillance/parking-nord/cam-99/alerts", encode(payload))
+    outcome = handler.handle(topic, encode(payload))
 
     assert outcome is MessageOutcome.REJECTED
     assert not repository.exists(UUID(payload["event_id"]))

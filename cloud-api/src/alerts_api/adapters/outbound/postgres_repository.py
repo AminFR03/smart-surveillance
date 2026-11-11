@@ -3,14 +3,15 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     Column,
     ColumnElement,
     DateTime,
     Engine,
-    Float,
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     String,
     Table,
     Text,
@@ -21,28 +22,34 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 
-from alerts_api.domain.alert import Alert, BoundingBox
+from alerts_api.domain.alert import Alert
 from alerts_api.domain.ports import AlertPage, AlertQuery
 
 metadata = MetaData()
 
-# Doit rester identique à migrations/versions/0001_create_alerts.py.
+# Doit rester identique à migrations/versions/0002_alerts_v2.py (vérifié par les tests
+# d'intégration, qui créent la table avec Alembic).
 alerts = Table(
     "alerts",
     metadata,
     Column("event_id", Uuid, primary_key=True),
     Column("site", String(63), nullable=False),
-    Column("camera_id", String(63), nullable=False),
-    Column("fog_node", String(63), nullable=False),
-    Column("label", String(16), nullable=False),
-    Column("confidence", Float, nullable=False),
-    Column("bbox", ARRAY(Integer), nullable=False),
+    Column("hub_node", String(63), nullable=False),
+    Column("event_type", String(16), nullable=False),
+    Column("severity", String(8), nullable=False),
+    Column("score", SmallInteger, nullable=False),
+    Column("reasons", ARRAY(String(32)), nullable=False),
+    Column("cameras", ARRAY(String(63)), nullable=False),
+    Column("track_ids", ARRAY(Integer), nullable=False),
+    Column("zone", String(63), nullable=True),
     Column("detected_at", DateTime(timezone=True), nullable=False),
     Column("received_at", DateTime(timezone=True), nullable=False),
-    Column("photo_key", Text, nullable=False),
+    Column("keyframe_keys", ARRAY(Text), nullable=False),
+    Column("clip_available", Boolean, nullable=False),
     Index("ix_alerts_detected_at", "detected_at"),
-    Index("ix_alerts_site_camera_detected_at", "site", "camera_id", "detected_at"),
-    Index("ix_alerts_label", "label"),
+    Index("ix_alerts_site_detected_at", "site", "detected_at"),
+    Index("ix_alerts_event_type_severity", "event_type", "severity"),
+    Index("ix_alerts_cameras", "cameras", postgresql_using="gin"),
 )
 
 
@@ -95,9 +102,15 @@ def _conditions(query: AlertQuery) -> list[ColumnElement[bool]]:
     if query.site is not None:
         conditions.append(alerts.c.site == query.site)
     if query.camera_id is not None:
-        conditions.append(alerts.c.camera_id == query.camera_id)
-    if query.label is not None:
-        conditions.append(alerts.c.label == query.label)
+        conditions.append(alerts.c.cameras.contains([query.camera_id]))
+    if query.event_type is not None:
+        conditions.append(alerts.c.event_type == query.event_type)
+    if query.severity is not None:
+        conditions.append(alerts.c.severity == query.severity)
+    if query.zone is not None:
+        conditions.append(alerts.c.zone == query.zone)
+    if query.min_score is not None:
+        conditions.append(alerts.c.score >= query.min_score)
     if query.detected_from is not None:
         conditions.append(alerts.c.detected_at >= query.detected_from)
     if query.detected_to is not None:
@@ -109,14 +122,18 @@ def _to_row(alert: Alert) -> dict[str, Any]:
     return {
         "event_id": alert.event_id,
         "site": alert.site,
-        "camera_id": alert.camera_id,
-        "fog_node": alert.fog_node,
-        "label": alert.label,
-        "confidence": alert.confidence,
-        "bbox": alert.bbox.as_list(),
+        "hub_node": alert.hub_node,
+        "event_type": alert.event_type,
+        "severity": alert.severity,
+        "score": alert.score,
+        "reasons": list(alert.reasons),
+        "cameras": list(alert.cameras),
+        "track_ids": list(alert.track_ids),
+        "zone": alert.zone,
         "detected_at": alert.detected_at,
         "received_at": alert.received_at,
-        "photo_key": alert.photo_key,
+        "keyframe_keys": list(alert.keyframe_keys),
+        "clip_available": alert.clip_available,
     }
 
 
@@ -124,12 +141,16 @@ def _to_alert(row: Any) -> Alert:
     return Alert(
         event_id=row["event_id"],
         site=row["site"],
-        camera_id=row["camera_id"],
-        fog_node=row["fog_node"],
-        label=row["label"],
-        confidence=row["confidence"],
-        bbox=BoundingBox.from_list(row["bbox"]),
+        hub_node=row["hub_node"],
+        event_type=row["event_type"],
+        severity=row["severity"],
+        score=row["score"],
+        reasons=tuple(row["reasons"]),
+        cameras=tuple(row["cameras"]),
+        track_ids=tuple(row["track_ids"]),
+        zone=row["zone"],
         detected_at=row["detected_at"].astimezone(UTC),
         received_at=row["received_at"].astimezone(UTC),
-        photo_key=row["photo_key"],
+        keyframe_keys=tuple(row["keyframe_keys"]),
+        clip_available=row["clip_available"],
     )

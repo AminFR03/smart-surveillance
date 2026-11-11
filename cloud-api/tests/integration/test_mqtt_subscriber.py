@@ -57,8 +57,8 @@ def test_an_alert_published_by_the_fog_reaches_the_repository(
     try:
         time.sleep(1)  # laisser l'abonnement s'établir
         payload = an_event_payload()
-        publish(host, port, "surveillance/parking-nord/cam-01/alerts", payload)
-        publish(host, port, "surveillance/parking-nord/cam-01/alerts", payload)
+        publish(host, port, "surveillance/parking-nord/hub/alerts", payload)
+        publish(host, port, "surveillance/parking-nord/hub/alerts", payload)
 
         assert wait_until(lambda: repository.exists(UUID(payload["event_id"])))
         assert wait_until(

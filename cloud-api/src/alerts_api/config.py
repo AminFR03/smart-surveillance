@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     mqtt_port: int = 1883
     mqtt_username: str | None = None
     mqtt_password: str | None = None
-    mqtt_topic: str = "$share/alerts-api/surveillance/+/+/alerts"
+    mqtt_topic: str = "$share/alerts-api/surveillance/+/hub/alerts"
     mqtt_client_id: str | None = None
 
     cors_origins: list[str] = ["http://localhost:5173"]

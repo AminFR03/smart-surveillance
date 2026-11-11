@@ -36,18 +36,27 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(scope="session")
-def postgres_engine() -> Iterator[Engine]:
+def postgres_url() -> Iterator[str]:
     from testcontainers.postgres import PostgresContainer
 
     with PostgresContainer("postgres:16-alpine", driver="psycopg") as postgres:
-        url = postgres.get_connection_url()
-        config = Config(str(CLOUD_API / "alembic.ini"))
-        config.set_main_option("script_location", str(CLOUD_API / "migrations"))
-        config.attributes["database_url"] = url
-        command.upgrade(config, "head")
-        engine = create_engine(url)
-        yield engine
-        engine.dispose()
+        yield postgres.get_connection_url()
+
+
+@pytest.fixture(scope="session")
+def alembic_config(postgres_url: str) -> Config:
+    config = Config(str(CLOUD_API / "alembic.ini"))
+    config.set_main_option("script_location", str(CLOUD_API / "migrations"))
+    config.attributes["database_url"] = postgres_url
+    return config
+
+
+@pytest.fixture(scope="session")
+def postgres_engine(postgres_url: str, alembic_config: Config) -> Iterator[Engine]:
+    command.upgrade(alembic_config, "head")
+    engine = create_engine(postgres_url)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture

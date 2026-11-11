@@ -38,13 +38,16 @@ class InMemoryAlertRepository:
 def _matches(alert: Alert, query: AlertQuery) -> bool:
     return (
         _equals_if_set(alert.site, query.site)
-        and _equals_if_set(alert.camera_id, query.camera_id)
-        and _equals_if_set(alert.label, query.label)
+        and (query.camera_id is None or query.camera_id in alert.cameras)
+        and _equals_if_set(alert.event_type, query.event_type)
+        and _equals_if_set(alert.severity, query.severity)
+        and _equals_if_set(alert.zone, query.zone)
+        and (query.min_score is None or alert.score >= query.min_score)
         and _within(alert.detected_at, query.detected_from, query.detected_to)
     )
 
 
-def _equals_if_set(value: str, expected: str | None) -> bool:
+def _equals_if_set(value: str | None, expected: str | None) -> bool:
     return expected is None or value == expected
 
 

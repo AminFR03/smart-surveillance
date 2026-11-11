@@ -10,28 +10,39 @@ from alerts_api.domain.alert import Alert
 class AlertOut(BaseModel):
     event_id: UUID
     site: str
-    camera_id: str
-    fog_node: str
-    label: str
-    confidence: float
-    bbox: list[int]
+    hub_node: str
+    event_type: str
+    severity: str
+    score: int
+    reasons: list[str]
+    cameras: list[str]
+    track_ids: list[int]
+    zone: str | None
     detected_at: datetime
     received_at: datetime
-    photo_url: str
+    keyframe_urls: list[str]
+    clip_available: bool
 
     @classmethod
     def from_alert(cls, alert: Alert) -> "AlertOut":
         return cls(
             event_id=alert.event_id,
             site=alert.site,
-            camera_id=alert.camera_id,
-            fog_node=alert.fog_node,
-            label=alert.label,
-            confidence=alert.confidence,
-            bbox=alert.bbox.as_list(),
+            hub_node=alert.hub_node,
+            event_type=alert.event_type,
+            severity=alert.severity,
+            score=alert.score,
+            reasons=list(alert.reasons),
+            cameras=list(alert.cameras),
+            track_ids=list(alert.track_ids),
+            zone=alert.zone,
             detected_at=alert.detected_at,
             received_at=alert.received_at,
-            photo_url=f"/alerts/{alert.event_id}/photo",
+            keyframe_urls=[
+                f"/alerts/{alert.event_id}/keyframes/{index}"
+                for index in range(len(alert.keyframe_keys))
+            ],
+            clip_available=alert.clip_available,
         )
 
 

@@ -1,6 +1,8 @@
 """Traduction de l'événement du contrat (contracts/alert-event.schema.json) vers le cas d'usage.
 
-Partagé par les deux entrées : l'abonné MQTT et POST /alerts.
+Partagé par les deux entrées : l'abonné MQTT et POST /alerts. Les règles qui croisent plusieurs
+champs (gravité cohérente avec le score, raisons bonus seules, doublons) sont vérifiées par le
+domaine : elles renvoient aussi 422 / REJECTED.
 """
 
 import base64
@@ -10,7 +12,7 @@ from datetime import UTC
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from alerts_api.application.ingest_alert import IngestAlert, IngestResult, NewAlert
 from alerts_api.metrics import Metrics
@@ -19,7 +21,19 @@ IDENTIFIER_PATTERN = r"^[a-z0-9][a-z0-9-]{0,62}$"
 MAX_PHOTO_BASE64_CHARS = 204_800
 
 Identifier = Annotated[str, Field(pattern=IDENTIFIER_PATTERN)]
-Coordinate = Annotated[int, Field(ge=0)]
+JpegBase64 = Annotated[str, Field(min_length=4, max_length=MAX_PHOTO_BASE64_CHARS)]
+Reason = Literal[
+    "loitering_near_car",
+    "vehicle_tour",
+    "restricted_zone",
+    "vehicle_intrusion",
+    "vehicle_theft",
+    "fight",
+    "person_down",
+    "vehicle_impact",
+    "night",
+    "multi_camera",
+]
 
 
 class AlertEventIn(BaseModel):
@@ -27,51 +41,64 @@ class AlertEventIn(BaseModel):
         extra="forbid",
         json_schema_extra={
             "example": {
-                "schema_version": 1,
+                "schema_version": 2,
                 "event_id": "7b0f6f0e-5f5b-4f0e-9a3e-1c2d3e4f5a6b",
                 "site": "parking-nord",
-                "camera_id": "cam-01",
-                "fog_node": "fog-1",
-                "label": "person",
-                "confidence": 0.87,
-                "bbox": [120, 80, 340, 460],
-                "detected_at": "2026-11-01T12:25:03Z",
-                "photo_jpeg_base64": "/9j/4AAQSkZJRg...",
+                "hub_node": "hub-1",
+                "event_type": "loitering",
+                "severity": "suspect",
+                "score": 35,
+                "reasons": ["loitering_near_car", "night"],
+                "cameras": ["cam-01", "cam-02"],
+                "track_ids": [12],
+                "zone": "zone-b",
+                "detected_at": "2026-11-20T22:14:03Z",
+                "keyframes_jpeg_base64": ["/9j/4AAQSkZJRg..."],
+                "clip_available": False,
             }
         },
     )
 
-    schema_version: Literal[1]
+    schema_version: Literal[2]
     event_id: UUID
     site: Identifier
-    camera_id: Identifier
-    fog_node: Identifier
-    label: Literal["person", "car", "truck", "motorcycle", "bus"]
-    confidence: float = Field(ge=0, le=1)
-    bbox: list[Coordinate] = Field(min_length=4, max_length=4)
+    hub_node: Identifier
+    event_type: Literal["loitering", "intrusion", "violence", "vehicle_theft"]
+    severity: Literal["info", "suspect", "critical"]
+    score: int = Field(ge=0, le=100)
+    reasons: list[Reason] = Field(min_length=1)
+    cameras: list[Identifier] = Field(min_length=1)
+    track_ids: list[Annotated[int, Field(ge=0)]]
+    zone: Identifier | None
     detected_at: AwareDatetime
-    photo_jpeg_base64: str = Field(min_length=4, max_length=MAX_PHOTO_BASE64_CHARS)
+    keyframes_jpeg_base64: list[JpegBase64] = Field(min_length=1, max_length=3)
+    clip_available: StrictBool
 
-    @field_validator("photo_jpeg_base64")
+    @field_validator("keyframes_jpeg_base64")
     @classmethod
-    def _must_be_base64(cls, value: str) -> str:
-        try:
-            base64.b64decode(value, validate=True)
-        except binascii.Error as exc:
-            raise ValueError("photo_jpeg_base64 is not valid base64") from exc
-        return value
+    def _must_be_base64(cls, values: list[str]) -> list[str]:
+        for value in values:
+            try:
+                base64.b64decode(value, validate=True)
+            except binascii.Error as exc:
+                raise ValueError("keyframes_jpeg_base64 must contain valid base64") from exc
+        return values
 
     def to_new_alert(self) -> NewAlert:
         return NewAlert(
             event_id=self.event_id,
             site=self.site,
-            camera_id=self.camera_id,
-            fog_node=self.fog_node,
-            label=self.label,
-            confidence=self.confidence,
-            bbox=list(self.bbox),
+            hub_node=self.hub_node,
+            event_type=self.event_type,
+            severity=self.severity,
+            score=self.score,
+            reasons=list(self.reasons),
+            cameras=list(self.cameras),
+            track_ids=list(self.track_ids),
+            zone=self.zone,
             detected_at=self.detected_at.astimezone(UTC),
-            photo=base64.b64decode(self.photo_jpeg_base64),
+            keyframes=[base64.b64decode(value) for value in self.keyframes_jpeg_base64],
+            clip_available=self.clip_available,
         )
 
 

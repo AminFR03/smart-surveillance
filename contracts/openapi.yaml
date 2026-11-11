@@ -3,9 +3,9 @@
 openapi: 3.1.0
 info:
   title: Alerts API
-  description: Reçoit les alertes des nœuds fog, stocke les photos dans MinIO et les métadonnées dans
+  description: Reçoit les alertes du fog-hub, stocke les images clés dans MinIO et les métadonnées dans
     PostgreSQL, et les expose au tableau de bord.
-  version: 1.0.0
+  version: 2.0.0
 paths:
   /alerts:
     get:
@@ -29,15 +29,43 @@ paths:
           anyOf:
           - type: string
           - type: 'null'
+          description: Alertes vues par cette caméra
           title: Camera Id
-      - name: label
+        description: Alertes vues par cette caméra
+      - name: event_type
         in: query
         required: false
         schema:
           anyOf:
           - type: string
           - type: 'null'
-          title: Label
+          title: Event Type
+      - name: severity
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Severity
+      - name: zone
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Zone
+      - name: min_score
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100
+            minimum: 0
+          - type: 'null'
+          title: Min Score
       - name: from
         in: query
         required: false
@@ -149,12 +177,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /alerts/{event_id}/photo:
+  /alerts/{event_id}/keyframes/{index}:
     get:
       tags:
       - alerts
-      summary: La photo JPEG de l'alerte
-      operationId: get_alert_photo_alerts__event_id__photo_get
+      summary: Une image clé JPEG de l'alerte (index à partir de 0)
+      operationId: get_alert_keyframe_alerts__event_id__keyframes__index__get
       parameters:
       - name: event_id
         in: path
@@ -163,13 +191,21 @@ paths:
           type: string
           format: uuid
           title: Event Id
+      - name: index
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 2
+          minimum: 0
+          title: Index
       responses:
         '200':
-          description: Photo (stockage sans lien)
+          description: Image (stockage sans lien)
           content:
             image/jpeg: {}
         '404':
-          description: Alerte inconnue
+          description: Alerte ou image clé inconnue
           content:
             application/json:
               schema:
@@ -231,7 +267,7 @@ components:
       properties:
         schema_version:
           type: integer
-          const: 1
+          const: 2
           title: Schema Version
         event_id:
           type: string
@@ -241,74 +277,121 @@ components:
           type: string
           pattern: ^[a-z0-9][a-z0-9-]{0,62}$
           title: Site
-        camera_id:
+        hub_node:
           type: string
           pattern: ^[a-z0-9][a-z0-9-]{0,62}$
-          title: Camera Id
-        fog_node:
-          type: string
-          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
-          title: Fog Node
-        label:
+          title: Hub Node
+        event_type:
           type: string
           enum:
-          - person
-          - car
-          - truck
-          - motorcycle
-          - bus
-          title: Label
-        confidence:
-          type: number
-          maximum: 1.0
+          - loitering
+          - intrusion
+          - violence
+          - vehicle_theft
+          title: Event Type
+        severity:
+          type: string
+          enum:
+          - info
+          - suspect
+          - critical
+          title: Severity
+        score:
+          type: integer
+          maximum: 100.0
           minimum: 0.0
-          title: Confidence
-        bbox:
+          title: Score
+        reasons:
+          items:
+            type: string
+            enum:
+            - loitering_near_car
+            - vehicle_tour
+            - restricted_zone
+            - vehicle_intrusion
+            - vehicle_theft
+            - fight
+            - person_down
+            - vehicle_impact
+            - night
+            - multi_camera
+          type: array
+          minItems: 1
+          title: Reasons
+        cameras:
+          items:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          type: array
+          minItems: 1
+          title: Cameras
+        track_ids:
           items:
             type: integer
             minimum: 0.0
           type: array
-          maxItems: 4
-          minItems: 4
-          title: Bbox
+          title: Track Ids
+        zone:
+          anyOf:
+          - type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          - type: 'null'
+          title: Zone
         detected_at:
           type: string
           format: date-time
           title: Detected At
-        photo_jpeg_base64:
-          type: string
-          maxLength: 204800
-          minLength: 4
-          title: Photo Jpeg Base64
+        keyframes_jpeg_base64:
+          items:
+            type: string
+            maxLength: 204800
+            minLength: 4
+          type: array
+          maxItems: 3
+          minItems: 1
+          title: Keyframes Jpeg Base64
+        clip_available:
+          type: boolean
+          title: Clip Available
       additionalProperties: false
       type: object
       required:
       - schema_version
       - event_id
       - site
-      - camera_id
-      - fog_node
-      - label
-      - confidence
-      - bbox
+      - hub_node
+      - event_type
+      - severity
+      - score
+      - reasons
+      - cameras
+      - track_ids
+      - zone
       - detected_at
-      - photo_jpeg_base64
+      - keyframes_jpeg_base64
+      - clip_available
       title: AlertEventIn
       example:
-        bbox:
-        - 120
-        - 80
-        - 340
-        - 460
-        camera_id: cam-01
-        confidence: 0.87
-        detected_at: '2026-11-01T12:25:03Z'
+        cameras:
+        - cam-01
+        - cam-02
+        clip_available: false
+        detected_at: '2026-11-20T22:14:03Z'
         event_id: 7b0f6f0e-5f5b-4f0e-9a3e-1c2d3e4f5a6b
-        fog_node: fog-1
-        label: person
-        photo_jpeg_base64: /9j/4AAQSkZJRg...
-        schema_version: 1
+        event_type: loitering
+        hub_node: hub-1
+        keyframes_jpeg_base64:
+        - /9j/4AAQSkZJRg...
+        reasons:
+        - loitering_near_car
+        - night
+        schema_version: 2
+        score: 35
+        severity: suspect
         site: parking-nord
+        track_ids:
+        - 12
+        zone: zone-b
     AlertListOut:
       properties:
         items:
@@ -341,23 +424,38 @@ components:
         site:
           type: string
           title: Site
-        camera_id:
+        hub_node:
           type: string
-          title: Camera Id
-        fog_node:
+          title: Hub Node
+        event_type:
           type: string
-          title: Fog Node
-        label:
+          title: Event Type
+        severity:
           type: string
-          title: Label
-        confidence:
-          type: number
-          title: Confidence
-        bbox:
+          title: Severity
+        score:
+          type: integer
+          title: Score
+        reasons:
+          items:
+            type: string
+          type: array
+          title: Reasons
+        cameras:
+          items:
+            type: string
+          type: array
+          title: Cameras
+        track_ids:
           items:
             type: integer
           type: array
-          title: Bbox
+          title: Track Ids
+        zone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Zone
         detected_at:
           type: string
           format: date-time
@@ -366,21 +464,30 @@ components:
           type: string
           format: date-time
           title: Received At
-        photo_url:
-          type: string
-          title: Photo Url
+        keyframe_urls:
+          items:
+            type: string
+          type: array
+          title: Keyframe Urls
+        clip_available:
+          type: boolean
+          title: Clip Available
       type: object
       required:
       - event_id
       - site
-      - camera_id
-      - fog_node
-      - label
-      - confidence
-      - bbox
+      - hub_node
+      - event_type
+      - severity
+      - score
+      - reasons
+      - cameras
+      - track_ids
+      - zone
       - detected_at
       - received_at
-      - photo_url
+      - keyframe_urls
+      - clip_available
       title: AlertOut
     ErrorOut:
       properties:

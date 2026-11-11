@@ -1,12 +1,14 @@
 from datetime import timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
 
 from alerts_api.adapters.outbound.in_memory import InMemoryAlertRepository, InMemoryPhotoStorage
-from alerts_api.application.get_alert import GetAlert, GetAlertPhoto
+from alerts_api.application.get_alert import GetAlert, GetKeyframe
 from alerts_api.application.list_alerts import MAX_PAGE_SIZE, ListAlerts
-from alerts_api.domain.errors import AlertNotFound, InvalidQuery
+from alerts_api.domain.alert import Alert
+from alerts_api.domain.errors import AlertNotFound, InvalidQuery, KeyframeNotFound
 from alerts_api.domain.ports import AlertQuery
 from tests.builders import DETECTED_AT, JPEG, an_alert
 
@@ -19,6 +21,16 @@ def repository() -> InMemoryAlertRepository:
 @pytest.fixture
 def list_alerts(repository: InMemoryAlertRepository) -> ListAlerts:
     return ListAlerts(repository)
+
+
+def critical_fight(**overrides: Any) -> Alert:
+    fight: dict[str, Any] = {
+        "event_type": "violence",
+        "severity": "critical",
+        "score": 65,
+        "reasons": ("fight", "night"),
+    }
+    return an_alert(**(fight | overrides))
 
 
 class TestListAlerts:
@@ -35,18 +47,45 @@ class TestListAlerts:
         assert [a.event_id for a in page.items] == [newer.event_id, older.event_id]
         assert page.total == 2
 
-    def test_filters_by_site_camera_and_label(
+    def test_filters_by_site_type_severity_and_zone(
         self, repository: InMemoryAlertRepository, list_alerts: ListAlerts
     ) -> None:
-        wanted = an_alert(site="parking-nord", camera_id="cam-02", label="car")
+        wanted = critical_fight(zone="zone-a")
         repository.add(wanted)
-        repository.add(an_alert(site="entree", camera_id="cam-02", label="car"))
-        repository.add(an_alert(site="parking-nord", camera_id="cam-01", label="car"))
-        repository.add(an_alert(site="parking-nord", camera_id="cam-02", label="person"))
+        repository.add(critical_fight(zone="zone-b"))
+        repository.add(critical_fight(zone="zone-a", site="entree"))
+        repository.add(an_alert(zone="zone-a"))
 
-        page = list_alerts(AlertQuery(site="parking-nord", camera_id="cam-02", label="car"))
+        page = list_alerts(
+            AlertQuery(
+                site="parking-nord", event_type="violence", severity="critical", zone="zone-a"
+            )
+        )
 
         assert [a.event_id for a in page.items] == [wanted.event_id]
+
+    def test_finds_alerts_seen_by_a_camera(
+        self, repository: InMemoryAlertRepository, list_alerts: ListAlerts
+    ) -> None:
+        both = an_alert(cameras=("cam-01", "cam-02"))
+        only_third = an_alert(cameras=("cam-03",))
+        repository.add(both)
+        repository.add(only_third)
+
+        page = list_alerts(AlertQuery(camera_id="cam-02"))
+
+        assert [a.event_id for a in page.items] == [both.event_id]
+
+    def test_filters_by_minimum_score_inclusive(
+        self, repository: InMemoryAlertRepository, list_alerts: ListAlerts
+    ) -> None:
+        repository.add(an_alert(score=20, severity="info", reasons=("loitering_near_car",)))
+        at_limit = an_alert(score=35)
+        repository.add(at_limit)
+
+        page = list_alerts(AlertQuery(min_score=35))
+
+        assert [a.event_id for a in page.items] == [at_limit.event_id]
 
     def test_filters_by_detection_interval_inclusive(
         self, repository: InMemoryAlertRepository, list_alerts: ListAlerts
@@ -81,7 +120,9 @@ class TestListAlerts:
             AlertQuery(limit=0),
             AlertQuery(limit=MAX_PAGE_SIZE + 1),
             AlertQuery(offset=-1),
-            AlertQuery(label="dog"),
+            AlertQuery(event_type="theft"),
+            AlertQuery(severity="high"),
+            AlertQuery(min_score=101),
             AlertQuery(detected_from=DETECTED_AT, detected_to=DETECTED_AT - timedelta(seconds=1)),
         ],
     )
@@ -102,19 +143,19 @@ class TestGetAlert:
             GetAlert(repository)(uuid4())
 
 
-class TestGetAlertPhoto:
+class TestGetKeyframe:
     def test_returns_content_when_storage_has_no_links(
         self, repository: InMemoryAlertRepository
     ) -> None:
         photos = InMemoryPhotoStorage()
         alert = an_alert()
         repository.add(alert)
-        photos.save(alert.photo_key, JPEG)
+        photos.save(alert.keyframe_keys[0], JPEG)
 
-        photo = GetAlertPhoto(repository, photos)(alert.event_id)
+        image = GetKeyframe(repository, photos)(alert.event_id, 0)
 
-        assert photo.content == JPEG
-        assert photo.url is None
+        assert image.content == JPEG
+        assert image.url is None
 
     def test_returns_a_temporary_link_when_storage_provides_one(
         self, repository: InMemoryAlertRepository
@@ -126,11 +167,20 @@ class TestGetAlertPhoto:
         alert = an_alert()
         repository.add(alert)
 
-        photo = GetAlertPhoto(repository, LinkingStorage())(alert.event_id)
+        image = GetKeyframe(repository, LinkingStorage())(alert.event_id, 0)
 
-        assert photo.url == f"https://minio.example/{alert.photo_key}?sig=abc"
-        assert photo.content is None
+        assert image.url == f"https://minio.example/{alert.keyframe_keys[0]}?sig=abc"
+        assert image.content is None
 
     def test_raises_when_alert_unknown(self, repository: InMemoryAlertRepository) -> None:
         with pytest.raises(AlertNotFound):
-            GetAlertPhoto(repository, InMemoryPhotoStorage())(uuid4())
+            GetKeyframe(repository, InMemoryPhotoStorage())(uuid4(), 0)
+
+    def test_raises_when_the_alert_has_fewer_keyframes(
+        self, repository: InMemoryAlertRepository
+    ) -> None:
+        alert = an_alert()
+        repository.add(alert)
+
+        with pytest.raises(KeyframeNotFound):
+            GetKeyframe(repository, InMemoryPhotoStorage())(alert.event_id, 1)
