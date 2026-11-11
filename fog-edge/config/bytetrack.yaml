@@ -1,0 +1,8 @@
+# ByteTrack configuration for parking surveillance
+tracker_type: bytetrack
+track_high_thresh: 0.5   # threshold for first association
+track_low_thresh: 0.1    # threshold for second association (recovers occluded objects)
+new_track_thresh: 0.6    # threshold for initializing a new track
+track_buffer: 90         # frames to keep lost tracks alive (~18s at 5 FPS)
+match_thresh: 0.8        # matching threshold for Hungarian algorithm
+fuse_score: True         # fuse detection score with track score

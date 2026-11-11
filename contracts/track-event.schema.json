@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://smart-surveillance.local/schemas/track-event.schema.json",
+  "title": "TrackEvent",
+  "description": "Continuous stream of tracked objects emitted by fog-edge to fog-hub (QoS 0, ~5 msg/s)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "camera_id",
+    "frame_ts",
+    "tracks"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "camera_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "frame_ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["track_id", "label", "bbox", "confidence"],
+        "properties": {
+          "track_id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string",
+            "enum": ["person", "car", "truck", "motorcycle", "bus"]
+          },
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "[x1, y1, x2, y2] in image coordinate space"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "lost_ids_hint": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "Optional list of track IDs that just vanished in this frame"
+    }
+  },
+  "additionalProperties": false
+}
+

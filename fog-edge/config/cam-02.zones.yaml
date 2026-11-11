@@ -1,0 +1,28 @@
+camera_id: cam-02
+image_width: 1920
+image_height: 1080
+zones:
+  - name: zone-a-parking-est
+    kind: parking_spots
+    polygon:
+      - [150, 420]
+      - [900, 420]
+      - [950, 920]
+      - [100, 920]
+
+  - name: zone-b-allee-centrale
+    kind: general
+    polygon:
+      - [950, 300]
+      - [1400, 300]
+      - [1400, 800]
+      - [950, 800]
+
+  - name: zone-c-local-technique
+    kind: restricted
+    polygon:
+      - [1450, 100]
+      - [1900, 100]
+      - [1900, 450]
+      - [1450, 450]
+

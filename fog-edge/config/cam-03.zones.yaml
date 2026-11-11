@@ -1,0 +1,28 @@
+camera_id: cam-03
+image_width: 1920
+image_height: 1080
+zones:
+  - name: zone-a-parking-ouest
+    kind: parking_spots
+    polygon:
+      - [200, 350]
+      - [880, 350]
+      - [880, 850]
+      - [150, 850]
+
+  - name: zone-b-barriere-sortie
+    kind: entrance
+    polygon:
+      - [950, 200]
+      - [1300, 200]
+      - [1300, 650]
+      - [950, 650]
+
+  - name: zone-c-zone-pietonne
+    kind: general
+    polygon:
+      - [1350, 150]
+      - [1850, 150]
+      - [1850, 600]
+      - [1350, 600]
+

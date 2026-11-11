@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "camera_id": "cam-01",
+  "frame_ts": "2026-11-20T22:16:45.100Z",
+  "tracks": [
+    {
+      "track_id": 21,
+      "label": "person",
+      "bbox": [810.0, 400.0, 890.0, 580.0],
+      "confidence": 0.85
+    },
+    {
+      "track_id": 5,
+      "label": "car",
+      "bbox": [750.0, 380.0, 1150.0, 620.0],
+      "confidence": 0.94
+    }
+  ],
+  "lost_ids_hint": [2]
+}
+

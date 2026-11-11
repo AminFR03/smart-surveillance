@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "candidate_id": "89e24672-0ca3-48ee-a612-421712a201c7",
+  "camera_id": "cam-01",
+  "type": "person_down",
+  "track_ids": [7],
+  "frame_ts": "2026-11-20T22:18:22.000Z",
+  "window_s": 3.0,
+  "features": {
+    "min_distance_ratio": 999.0,
+    "wrist_speed_max": 0.45,
+    "duration_s": 2.5,
+    "aspect_ratio_change": 1.85,
+    "is_person_down": true,
+    "close_contact_duration_s": 0.0
+  },
+  "keyframes_jpeg_base64": [
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+  ]
+}
+

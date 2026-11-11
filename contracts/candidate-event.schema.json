@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://smart-surveillance.local/schemas/candidate-event.schema.json",
+  "title": "CandidateEvent",
+  "description": "Candidate suspicious event sent by fog-edge to fog-hub (QoS 1)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "candidate_id",
+    "camera_id",
+    "type",
+    "track_ids",
+    "frame_ts",
+    "window_s",
+    "features"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Version of the candidate schema"
+    },
+    "candidate_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier for this candidate event"
+    },
+    "camera_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID of the camera originating the detection (e.g. cam-01)"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["close_contact", "fast_arms", "person_down", "vehicle_impact"],
+      "description": "Candidate event typology"
+    },
+    "track_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 1,
+      "description": "List of track identifiers involved"
+    },
+    "frame_ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of frame triggering or completing the event"
+    },
+    "window_s": {
+      "type": "number",
+      "minimum": 0.0,
+      "description": "Observation window duration in seconds"
+    },
+    "features": {
+      "type": "object",
+      "description": "Raw extracted numerical features for the hub rule engine",
+      "properties": {
+        "min_distance_ratio": {
+          "type": "number",
+          "minimum": 0.0,
+          "description": "Normalized distance ratio between bboxes"
+        },
+        "wrist_speed_max": {
+          "type": "number",
+          "minimum": 0.0,
+          "description": "Max wrist displacement normalized by torso length per second"
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0.0,
+          "description": "Duration the condition persisted in seconds"
+        },
+        "aspect_ratio_change": {
+          "type": "number",
+          "description": "Change in bounding box aspect ratio (width / height)"
+        },
+        "is_person_down": {
+          "type": "boolean",
+          "description": "Whether a person is detected lying on the ground"
+        },
+        "vehicle_speed": {
+          "type": "number",
+          "minimum": 0.0,
+          "description": "Estimated vehicle center velocity in px/s"
+        }
+      },
+      "additionalProperties": true
+    },
+    "keyframes_jpeg_base64": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "description": "1 to 3 base64 encoded JPEG keyframes (<= 640px wide, < 150KB each)"
+    }
+  },
+  "additionalProperties": false
+}

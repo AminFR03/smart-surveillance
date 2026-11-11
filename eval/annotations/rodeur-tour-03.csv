@@ -1,0 +1,3 @@
+video,start_s,end_s,event_type,min_severity
+rodeur-tour-03.mp4,8.0,45.0,loitering,critical
+

@@ -1,0 +1,3 @@
+video,start_s,end_s,event_type,min_severity
+rodeur-01.mp4,5.0,40.0,loitering,suspect
+

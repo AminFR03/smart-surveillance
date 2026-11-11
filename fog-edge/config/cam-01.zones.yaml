@@ -1,0 +1,27 @@
+camera_id: cam-01
+image_width: 1920
+image_height: 1080
+zones:
+  - name: zone-a-parking
+    kind: parking_spots
+    polygon:
+      - [120, 380]
+      - [850, 380]
+      - [890, 880]
+      - [90, 880]
+
+  - name: zone-b-entrance
+    kind: entrance
+    polygon:
+      - [920, 250]
+      - [1350, 250]
+      - [1350, 720]
+      - [920, 720]
+
+  - name: zone-c-restricted
+    kind: restricted
+    polygon:
+      - [1400, 150]
+      - [1880, 150]
+      - [1880, 550]
+      - [1400, 550]
