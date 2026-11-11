@@ -1,0 +1,41 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/smart-surveillance-team/cloud-api
+  tag: latest   # overridden by release-images.yml with the commit SHA
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8000
+  name: http
+
+ingress:
+  enabled: true
+  host: api.smart-surveillance.local
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 5
+  periodSeconds: 5
+
+# Env vars injected via ConfigMap + Secret (provided by P1)
+configMapName: cloud-api-config
+secretName: cloud-api-secret

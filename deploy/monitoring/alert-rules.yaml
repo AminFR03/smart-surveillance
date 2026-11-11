@@ -1,0 +1,79 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: smart-surveillance-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: fog-edge
+      rules:
+        - alert: FogEdgeNodeDown
+          expr: up{job="fog-edge"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Nœud fog-edge arrêté"
+            description: "Le job {{ $labels.job }} sur {{ $labels.instance }} est indisponible depuis plus de 2 minutes."
+
+        - alert: CameraNoFrames
+          expr: rate(frames_processed_total[30s]) == 0
+          for: 30s
+          labels:
+            severity: warning
+          annotations:
+            summary: "Caméra sans images depuis 30 s"
+            description: "Le nœud {{ $labels.instance }} ne traite plus aucune image."
+
+        - alert: EdgeOutboxGrowing
+          expr: outbox_size{job="fog-edge"} > 10 and deriv(outbox_size{job="fog-edge"}[10m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Outbox de l'edge en croissance"
+            description: "outbox_size={{ $value }}. Le hub est peut-être injoignable."
+
+    - name: fog-hub
+      rules:
+        - alert: FogHubDown
+          expr: up{job="fog-hub"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Nœud fog-hub arrêté"
+            description: "Le hub {{ $labels.instance }} est indisponible depuis plus de 2 minutes."
+
+        - alert: HubOutboxGrowing
+          expr: outbox_size{job="fog-hub"} > 10 and deriv(outbox_size{job="fog-hub"}[10m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Outbox du hub en croissance (cloud injoignable)"
+            description: "outbox_size={{ $value }}."
+
+    - name: cloud-api
+      rules:
+        - alert: ApiHighErrorRate
+          expr: |
+            rate(http_requests_total{status=~"5.."}[5m]) /
+            rate(http_requests_total[5m]) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Taux d'erreurs 5xx élevé sur cloud-api"
+            description: "Plus de 5 % des requêtes API retournent du 5xx sur les 5 dernières minutes."
+
+        - alert: NodeNotReady
+          expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Nœud Kubernetes non prêt"
+            description: "Le nœud {{ $labels.node }} est en état NotReady depuis plus de 2 minutes."

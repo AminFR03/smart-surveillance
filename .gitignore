@@ -21,7 +21,14 @@ node_modules/
 dist/
 coverage/
 
-# Fog
+# Fog edge
+fog-edge/models/*.pt
+fog-edge/*.db
+fog-edge/fog_edge_outbox.db
+# Fog hub
+fog-hub/*.db
+fog-hub/fog_hub_outbox.db
+# Legacy (conservé pour compatibilité historique)
 fog-detector/models/*.pt
 
 # IDE / OS
@@ -29,3 +36,13 @@ fog-detector/models/*.pt
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars
+
+# Docker
+*.log

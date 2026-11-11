@@ -1,0 +1,7 @@
+apiVersion: v2
+name: fog-edge
+description: Fog edge node — YOLOv8 tracking, pose estimation, ring buffer, MQTT
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+

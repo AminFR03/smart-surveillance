@@ -1,0 +1,13 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}-fog-edge
+spec:
+  selector:
+    matchLabels:
+      app: fog-edge
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+

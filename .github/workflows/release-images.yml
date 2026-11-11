@@ -1,0 +1,59 @@
+name: release-images
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "deploy/environments/**"
+      - "docs/**"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        component: [cloud-api, dashboard, fog-edge, fog-hub]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.component }}
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.component }}:${{ github.sha }}
+
+  bump:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bump image tags in prod values
+        run: |
+          yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-cloud-api.yaml
+          yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-dashboard.yaml
+          yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-fog-edge.yaml
+          yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-fog-hub.yaml
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git commit -am "chore(deploy): bump images to ${GITHUB_SHA::7}"
+          git push
+        env:
+          TAG: ${{ github.sha }}

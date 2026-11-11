@@ -1,0 +1,12 @@
+image:
+  tag: latest
+  pullPolicy: IfNotPresent
+
+env:
+  SITE: parking-nord
+  MQTT_HOST: localhost
+  MQTT_PORT: "1883"
+  CLOUD_MQTT_HOST: mosquitto-cloud
+  CLOUD_API_URL: http://api:8000
+  LOG_LEVEL: INFO
+

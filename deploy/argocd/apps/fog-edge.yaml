@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fog-edge
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/VOTRE_ORG/smart-surveillance
+    targetRevision: HEAD
+    path: deploy/helm/fog-edge
+    helm:
+      valueFiles:
+        - ../../environments/prod/values-fog-edge.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fog
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+

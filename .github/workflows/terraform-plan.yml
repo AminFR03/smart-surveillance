@@ -1,0 +1,31 @@
+name: terraform-plan
+
+on:
+  pull_request:
+    paths:
+      - "deploy/terraform/**"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/terraform/envs/prod
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.6"
+
+      - name: Terraform Init
+        run: terraform init
+        env:
+          # Credentials from GitHub Secrets — configure for your cloud provider
+          TF_VAR_cloud_credentials: ${{ secrets.CLOUD_CREDENTIALS }}
+
+      - name: Terraform Plan
+        run: terraform plan -no-color
+        env:
+          TF_VAR_cloud_credentials: ${{ secrets.CLOUD_CREDENTIALS }}

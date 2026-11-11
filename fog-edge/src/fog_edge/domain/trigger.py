@@ -33,7 +33,7 @@ class PoseTrigger:
         self,
         pose_window_s: float = 3.0,
         cooldown_s: float = 5.0,
-        distance_threshold: float = 1.0,
+        distance_threshold: float = 1.5,
         vehicle_speed_threshold: float = 20.0,
     ) -> None:
         self.pose_window_s = pose_window_s

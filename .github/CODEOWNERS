@@ -1,0 +1,6 @@
+/cloud-api/   @pseudo-p1
+/dashboard/   @pseudo-p1
+/contracts/   @pseudo-p1 @pseudo-p2 @pseudo-p3
+/fog-detector/ @pseudo-p2
+/deploy/      @pseudo-p3
+/.github/     @pseudo-p3

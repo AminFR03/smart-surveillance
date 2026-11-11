@@ -72,6 +72,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-v --strict-markers"
+pythonpath = ["src"]
 markers = [
     "integration: integration tests requiring docker/testcontainers",
     "slow: benchmarks or long running tests"

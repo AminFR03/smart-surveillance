@@ -1,0 +1,13 @@
+image:
+  tag: latest
+  pullPolicy: IfNotPresent
+
+env:
+  SITE: parking-nord
+  CAMERA_ID: cam-01
+  FOG_NODE: edge-1
+  SOURCE: file:samples/person.mp4
+  MQTT_HOST: fog-hub
+  MQTT_PORT: "1883"
+  LOG_LEVEL: INFO
+

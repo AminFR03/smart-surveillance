@@ -15,7 +15,7 @@ Les segments `{site}`, `{camera_id}` et `{fog_node}` respectent `^[a-z0-9][a-z0-
 
 ## Alertes
 
-- Publiées par `fog-detector` (P2), consommées par `cloud-api` (P1).
+- Publiées par `fog-edge` (P2), consommées par `cloud-api` (P1).
 - Corps : JSON UTF-8 conforme à [`alert-event.schema.json`](alert-event.schema.json).
   Exemple : [`examples/alert-event.valid.json`](examples/alert-event.valid.json).
 - L'abonné cloud écoute `surveillance/+/+/alerts` avec un abonnement partagé

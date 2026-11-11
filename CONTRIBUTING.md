@@ -7,8 +7,8 @@ toujours prête pour la démo.
 
 | Dossier | Responsable | Relu par |
 |---|---|---|
-| `cloud-api/`, `dashboard/`, `CONTRIBUTING.md`, `.pre-commit-config.yaml`, `sonar-project.properties` | P1 (Dev / Craftsmanship) | P3 |
-| `fog-detector/` | P2 (Fog / IA) | P1 |
+| `cloud-api/`, `dashboard/`, `fog-hub/`, `CONTRIBUTING.md`, `.pre-commit-config.yaml`, `sonar-project.properties` | P1 (Dev / Craftsmanship) | P3 |
+| `fog-edge/`, `eval/` | P2 (Fog / IA) | P1 |
 | `deploy/`, `.github/workflows/`, `docker-compose.yml`, `Makefile`, `README.md` | P3 (Cloud / DevOps) | P2 |
 | `contracts/` | partagé | **P1 + P2 + P3** |
 | `docs/` | partagé | le relecteur habituel de l'auteur |

@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alerts-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/smart-surveillance-team/smart-surveillance.git
+    targetRevision: main
+    path: deploy/helm/alerts-api
+    helm:
+      valueFiles:
+        - ../../../environments/prod/values-cloud-api.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

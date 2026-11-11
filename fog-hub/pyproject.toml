@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fog-hub"
+version = "0.1.0"
+description = "Fog hub node: rules engine, scoring, multi-camera correlation, clip management, outbox SQLite"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Personne 1 - Dev / Craftsmanship" }]
+dependencies = [
+    "paho-mqtt>=2.0.0",
+    "pyyaml>=6.0.1",
+    "jsonschema>=4.21.0",
+    "numpy>=1.26.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.2.0",
+    "black>=24.1.0",
+    "mypy>=1.8.0",
+    "types-PyYAML>=6.0.12",
+    "types-jsonschema>=4.21.0",
+]
+
+[project.scripts]
+fog-hub = "fog_hub.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4"]
+ignore = ["E501"]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["paho.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --strict-markers"
+pythonpath = ["src"]
+markers = [
+    "integration: integration tests requiring docker/testcontainers",
+]
+

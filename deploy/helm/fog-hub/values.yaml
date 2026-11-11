@@ -1,0 +1,29 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/VOTRE_ORG/fog-hub
+  pullPolicy: IfNotPresent
+  tag: latest
+
+env:
+  SITE: parking-nord
+  FOG_NODE: hub-1
+  MQTT_HOST: localhost
+  MQTT_PORT: "1883"
+  CLOUD_MQTT_HOST: mosquitto-cloud
+  CLOUD_API_URL: http://api:8000
+  LOG_LEVEL: INFO
+
+resources:
+  requests:
+    cpu: "250m"
+    memory: "256Mi"
+  limits:
+    cpu: "1"
+    memory: "1Gi"
+
+persistence:
+  enabled: true
+  size: 20Gi
+  storageClass: ""
+

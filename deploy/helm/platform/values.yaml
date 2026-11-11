@@ -1,0 +1,28 @@
+# Mosquitto — custom Deployment (no upstream chart needed)
+mosquitto:
+  image: eclipse-mosquitto:2
+  persistence:
+    size: 1Gi
+
+# Bitnami PostgreSQL
+postgresql:
+  auth:
+    username: surveillance
+    # password comes from a pre-created Secret — never put real value here
+    existingSecret: platform-postgres-secret
+    secretKeys:
+      adminPasswordKey: postgres-password
+      userPasswordKey: user-password
+    database: surveillance
+  primary:
+    persistence:
+      size: 2Gi
+
+# Bitnami MinIO
+minio:
+  auth:
+    existingSecret: platform-minio-secret
+  persistence:
+    size: 5Gi
+  service:
+    type: ClusterIP

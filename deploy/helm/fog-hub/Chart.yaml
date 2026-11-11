@@ -1,0 +1,7 @@
+apiVersion: v2
+name: fog-hub
+description: Fog hub node — Mosquitto broker, rules engine, scoring, outbox, clip store
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+
