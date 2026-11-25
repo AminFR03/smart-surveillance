@@ -158,3 +158,99 @@ def test_backups_without_their_video_are_dropped(tmp_path) -> None:  # type: ign
     assert node.primaries == {"cam-02"}
     assert node.backups == {"cam-01"}
     assert options.node_id == "edge-2"
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.published: list[tuple[str, dict]] = []
+        self.subscribed: list[str] = []
+
+    def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False):
+        import json
+
+        self.published.append((topic, json.loads(payload)))
+
+        class Info:
+            def wait_for_publish(self, timeout: float = 0) -> None:
+                pass
+
+        return Info()
+
+    def subscribe(self, topic: str, qos: int = 0) -> None:
+        self.subscribed.append(topic)
+
+    def connect_async(self, *_: object, **__: object) -> None:
+        pass
+
+    def loop_start(self) -> None:
+        pass
+
+    def loop_stop(self) -> None:
+        pass
+
+    def disconnect(self) -> None:
+        pass
+
+    def is_connected(self) -> bool:
+        return True
+
+
+class Message:
+    def __init__(self, payload: bytes) -> None:
+        self.payload = payload
+
+
+def link_with_fake_client(received: list) -> tuple:
+    from fog_edge.node import MqttNodeLink
+
+    link = MqttNodeLink("127.0.0.1", 1883, "parking-nord", "edge-1", received.append)
+    client = FakeClient()
+    link.client = client  # type: ignore[assignment]
+    return link, client
+
+
+def test_the_link_listens_to_every_node_and_reads_heartbeats() -> None:
+    received: list = []
+    link, client = link_with_fake_client(received)
+
+    link._on_connect(client, None, None, 0)
+    link._on_message(client, None, Message(b'{"node_id": "edge-2"}'))
+    link._on_message(client, None, Message(b"not json"))
+    link._on_message(client, None, Message(b"[1, 2]"))
+
+    assert client.subscribed == ["surveillance/parking-nord/+/heartbeat"]
+    assert received == [{"node_id": "edge-2"}]
+
+
+def test_run_node_beats_then_says_offline_when_stopped() -> None:
+    import threading
+
+    from fog_edge.node import run_node
+
+    node, runner = agent("edge-1")
+    link, client = link_with_fake_client([])
+    stop = threading.Event()
+    ticks = iter([0.0, 5.0])
+
+    def clock() -> float:
+        try:
+            return next(ticks)
+        except StopIteration:
+            stop.set()
+            return 6.0
+
+    run_node(node, link, stop, clock=clock)
+
+    beats = [payload for topic, payload in client.published]
+    assert client.published[0][0] == "surveillance/parking-nord/edge-1/heartbeat"
+    assert beats[-1]["online"] is False and beats[-1]["running"] == []
+    assert any(b["running"] == ["cam-01"] for b in beats)
+    assert runner.alive == set()  # stop_all
+
+
+def test_bad_heartbeats_are_ignored() -> None:
+    node, _ = agent("edge-1")
+
+    node.on_heartbeat({"online": True}, 0.0)  # pas de node_id
+
+    assert node.peers.known() == []
