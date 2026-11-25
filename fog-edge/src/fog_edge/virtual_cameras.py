@@ -66,6 +66,8 @@ class SimulationOptions:
     node_id: Optional[str] = (
         None  # nœud qui fait tourner la caméra (None = son principal)
     )
+    pose_offload: bool = False  # offloading horizontal de la pose (mode nœuds)
+    offload_cpu_threshold: float = 80.0
 
 
 def config_for(camera: VirtualCamera, options: SimulationOptions) -> EdgeConfig:
@@ -83,6 +85,8 @@ def config_for(camera: VirtualCamera, options: SimulationOptions) -> EdgeConfig:
         mqtt_host=options.mqtt_host,
         mqtt_port=options.mqtt_port,
         pose_enabled=options.pose,  # pose sur déclenchement seulement (--pose)
+        pose_offload=options.pose and options.pose_offload,
+        offload_cpu_threshold=options.offload_cpu_threshold,
         outbox_path=str(
             FOG_EDGE_DIR / ".data" / f"outbox-{camera.camera_id}-{node}.db"
         ),

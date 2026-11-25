@@ -27,6 +27,8 @@ class EdgeConfig:
     metrics_port: int = 9100
     model_det_path: str = "models/yolov8n.pt"
     model_pose_path: str = "models/yolov8n-pose.pt"
+    pose_offload: bool = False  # confier la pose au noeud le moins charge si surcharge
+    offload_cpu_threshold: float = 80.0
 
     @classmethod
     def from_env(cls) -> "EdgeConfig":
@@ -76,6 +78,9 @@ class EdgeConfig:
             metrics_port=metrics_port,
             model_det_path=model_det,
             model_pose_path=model_pose,
+            pose_offload=os.getenv("POSE_OFFLOAD", "false").lower()
+            in ("true", "1", "yes"),
+            offload_cpu_threshold=float(os.getenv("OFFLOAD_CPU_THRESHOLD", "80")),
         )
         cfg.validate()
         return cfg

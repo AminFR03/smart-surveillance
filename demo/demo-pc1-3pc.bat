@@ -11,6 +11,13 @@ rem ======================================================================
 set "PC2_IP=192.168.1.11"
 set "PC3_IP=192.168.1.12"
 
+rem  DEMO OFFLOADING (facultatif) : mettre par exemple 95 pour que le PC1 se
+rem  declare surcharge ; sa pose part alors vers le PC le moins charge.
+rem  Laisser vide pour le vrai CPU.
+set "SIMULATE_CPU="
+set "CPU_OPT="
+if defined SIMULATE_CPU set "CPU_OPT=--simulate-cpu %SIMULATE_CPU%"
+
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 set "PY=%ROOT%\fog-edge\.venv\Scripts\python.exe"
 set "START=start"
@@ -33,7 +40,7 @@ echo Lancement des fenetres...
 %START% "DEMO 3 - Fog-hub" cmd /k "cd /d "%ROOT%\fog-hub" & set "SNAPSHOT_URLS=%SNAP%" & "%PY%" run_hub.py --zones-dir ..\fog-edge\config\epfl"
 %START% "DEMO 4 - Moniteur MQTT" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\mqtt_monitor.py"
 if not defined DEMO_DRYRUN timeout /t 5 /nobreak >nul
-%START% "DEMO 5 - Noeud edge-1" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node edge-1 --backup cam-02 cam-03 --loop --pose --stream-host 0.0.0.0"
+%START% "DEMO 5 - Noeud edge-1" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node edge-1 --backup cam-02 cam-03 --loop --pose --stream-host 0.0.0.0 %CPU_OPT%"
 
 if not defined DEMO_DRYRUN timeout /t 8 /nobreak >nul
 %START% "" http://localhost:5173

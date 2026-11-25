@@ -74,6 +74,8 @@ class MonitorState:
     def __init__(self, max_candidates: int = 6) -> None:
         self.cameras: dict[str, CameraView] = {}
         self.nodes: dict[str, NodeView] = {}
+        # (nœud chargé, nœud qui aide, caméra) -> (nombre de calculs, dernière fois)
+        self.offloads: dict[tuple[str, str, str], tuple[int, float]] = {}
         self.candidates: deque[Candidate] = deque(maxlen=max_candidates)
         self.alerts = 0
         self._lock = threading.Lock()
@@ -97,6 +99,14 @@ class MonitorState:
                 self._on_status(data)
             elif kind == "heartbeat" and isinstance(data, dict):
                 self._on_heartbeat(source, data, now)
+            elif kind == "pose-request" and isinstance(data, dict):
+                key = (
+                    str(data.get("from_node", "?")),
+                    source,
+                    str(data.get("camera_id", "?")),
+                )
+                count = self.offloads.get(key, (0, now))[0]
+                self.offloads[key] = (count + 1, now)
             elif kind == "candidates" and isinstance(data, dict):
                 self.candidates.appendleft(
                     Candidate(
@@ -207,6 +217,15 @@ class MonitorState:
                 cpu = "—" if peer.cpu_percent is None else f"{peer.cpu_percent:.0f} %"
                 cams = ", ".join(peer.running) if peer.alive(now) else "—"
                 lines.append(f"  {node_id:8} {state}  CPU {cpu:>5}   caméras : {cams}")
+            if self.offloads:
+                lines += [
+                    "",
+                    f"{BOLD}Offloading de la pose{RESET} (nœud chargé → nœud qui aide) :",
+                ]
+            for (src, dst, cam), (count, last) in sorted(self.offloads.items()):
+                active = now - last <= NODE_TIMEOUT_S
+                state = f"{YELLOW}en cours{RESET}" if active else f"{DIM}terminé{RESET}"
+                lines.append(f"  {src} → {dst}  ({cam})  {count} calculs  {state}")
             lines += ["", f"{BOLD}Derniers candidats envoyés au hub{RESET} (QoS 1) :"]
             if not self.candidates:
                 lines.append(f"{DIM}  aucun (normal sans --pose){RESET}")

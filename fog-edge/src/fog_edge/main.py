@@ -29,7 +29,7 @@ from fog_edge.application.process_frame import ProcessFrameUseCase
 from fog_edge.application.publish_buffered import PublishBufferedUseCase
 from fog_edge.application.run_pose_on_trigger import RunPoseOnTriggerUseCase
 from fog_edge.config import EdgeConfig
-from fog_edge.domain.ports import FrameDisplay, StartBarrier
+from fog_edge.domain.ports import FrameDisplay, PoseEstimator, StartBarrier
 from fog_edge.domain.ring_buffer import RingBuffer
 from fog_edge.domain.trigger import PoseTrigger
 from fog_edge.domain.zones import ZoneChecker, parse_zones_dict
@@ -180,23 +180,26 @@ def build_pipeline(config: EdgeConfig, *, loop_video: bool = False) -> CameraPip
             "Installez ultralytics et lancez scripts/download_models.sh."
         ) from exc
 
-    pose_estimator = None
+    pose_estimator: Optional[PoseEstimator] = None
     run_pose_use_case = None
     if config.pose_enabled:
         try:
             from fog_edge.adapters.yolo_pose import YoloPoseEstimator
 
-            pose_estimator = YoloPoseEstimator(
+            local_pose = YoloPoseEstimator(
                 model_path=config.model_pose_path,
                 confidence=config.confidence,
                 input_size=config.input_size,
             )
-            pose_estimator.warmup()
+            local_pose.warmup()
+            pose_estimator = local_pose
         except Exception as exc:
             raise CameraStartupError(
                 f"Modèle de pose non chargé ({config.model_pose_path}) : {str(exc).rstrip('.')}. "
                 "Lancez scripts/download_models.sh ou mettez POSE_ENABLED=false."
             ) from exc
+        if config.pose_offload:
+            pose_estimator = _with_offloading(local_pose, config)
         run_pose_use_case = RunPoseOnTriggerUseCase(
             camera_id=config.camera_id,
             pose_estimator=pose_estimator,
@@ -233,6 +236,33 @@ def build_pipeline(config: EdgeConfig, *, loop_video: bool = False) -> CameraPip
             outbox=outbox, candidate_publisher=mqtt_publisher, metrics=metrics
         ),
         outbox=outbox,
+    )
+
+
+def _with_offloading(local_pose: PoseEstimator, config: EdgeConfig) -> PoseEstimator:
+    """Offloading horizontal : la pose part vers le noeud le moins charge si le notre sature."""
+    from fog_edge.adapters.pose_offload import MqttOffloadLink, OffloadingPoseEstimator
+
+    link = MqttOffloadLink(
+        config.mqtt_host,
+        config.mqtt_port,
+        config.site,
+        config.fog_node,
+        config.camera_id,
+    )
+    link.start()
+    logger.info(
+        "[%s] offloading de la pose actif (seuil CPU %.0f %%)",
+        config.camera_id,
+        config.offload_cpu_threshold,
+    )
+    return OffloadingPoseEstimator(
+        local=local_pose,
+        link=link,
+        node_id=config.fog_node,
+        site=config.site,
+        camera_id=config.camera_id,
+        threshold=config.offload_cpu_threshold,
     )
 
 

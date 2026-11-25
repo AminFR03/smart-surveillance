@@ -32,6 +32,7 @@ class NodeHeartbeat:
     ] = ()  # caméras que ce nœud sait lancer (principales + secours)
     cpu_percent: Optional[float] = None
     sent_at: str = ""
+    pose_worker: bool = False  # ce nœud calcule la pose pour les autres (offloading)
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -40,6 +41,7 @@ class NodeHeartbeat:
             "running": list(self.running),
             "capable": list(self.capable),
             "cpu_percent": self.cpu_percent,
+            "pose_worker": self.pose_worker,
             "sent_at": self.sent_at
             or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
@@ -54,6 +56,7 @@ class NodeHeartbeat:
             capable=tuple(str(c) for c in data.get("capable") or ()),
             cpu_percent=float(cpu) if isinstance(cpu, (int, float)) else None,
             sent_at=str(data.get("sent_at", "")),
+            pose_worker=bool(data.get("pose_worker", False)),
         )
 
 
