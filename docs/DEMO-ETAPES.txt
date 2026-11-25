@@ -6,6 +6,15 @@ Toutes les commandes sont pour PowerShell (Windows).
 Une commande a la fois. Ne pas utiliser "&&" (PowerShell 5.1 ne le connait pas).
 Branche Git : main (dossier C:\smart-surveillance).
 
+LE PLUS SIMPLE : double-cliquer un fichier du dossier C:\smart-surveillance\demo\
+    demo-pc1-seul.bat   tout sur un seul PC (ouvre les 5 terminaux + le navigateur)
+    demo-pc1-3pc.bat    PC1 de la demo a 3 PC (modifier PC2_IP et PC3_IP en haut)
+    demo-pc2-amin.bat   PC2 (modifier PC1_IP en haut)
+    demo-pc3-donia.bat  PC3 (modifier PC1_IP en haut)
+    arreter-demo.bat    arrete tout (programmes de la demo + Mosquitto)
+  Docker Desktop doit etre ouvert avant demo-pc1-*.bat.
+  Les commandes ci-dessous restent valables pour lancer a la main.
+
 
 --------------------------------------------------------------------------
  0. AVANT DE COMMENCER (a verifier)
