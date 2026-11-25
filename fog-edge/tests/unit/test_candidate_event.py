@@ -1,6 +1,7 @@
 """Unit tests for CandidateEvent domain entity and validation."""
 
 from datetime import datetime, timezone
+
 from fog_edge.domain.candidate_event import CandidateEvent
 
 
@@ -63,4 +64,3 @@ def test_candidate_event_rejects_oversized_keyframes():
     )
     errors = event.validate()
     assert any("150 KB limit" in e for e in errors)
-

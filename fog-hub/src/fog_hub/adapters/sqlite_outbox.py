@@ -18,6 +18,17 @@ class OutboxMessage:
     created_at: str
 
 
+_CREATE_TABLE = """
+            CREATE TABLE IF NOT EXISTS outbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                topic TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                qos INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            )
+        """
+
+
 class SQLiteOutbox:
     """Ordered persistent outbox storing alerts when cloud broker is unreachable.
 
@@ -35,17 +46,7 @@ class SQLiteOutbox:
         self._init_schema()
 
     def _init_schema(self) -> None:
-        self._conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS outbox (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                topic TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                qos INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL
-            )
-        """
-        )
+        self._conn.execute(_CREATE_TABLE)
         self._conn.commit()
 
     def save(self, topic: str, payload: dict[str, Any], qos: int = 1) -> int:

@@ -11,6 +11,7 @@ CandidateType = Literal["close_contact", "fast_arms", "person_down", "vehicle_im
 @dataclass
 class CandidateEvent:
     """Pre-filtered suspicious candidate event published to fog-hub (QoS 1)."""
+
     camera_id: str
     type: CandidateType
     track_ids: list[int]
@@ -45,7 +46,12 @@ class CandidateEvent:
             errors.append(f"Invalid schema_version: {self.schema_version}")
         if not self.camera_id:
             errors.append("camera_id cannot be empty")
-        if self.type not in ("close_contact", "fast_arms", "person_down", "vehicle_impact"):
+        if self.type not in (
+            "close_contact",
+            "fast_arms",
+            "person_down",
+            "vehicle_impact",
+        ):
             errors.append(f"Invalid candidate type: {self.type}")
         if not self.track_ids:
             errors.append("track_ids must contain at least 1 track ID")
@@ -54,12 +60,15 @@ class CandidateEvent:
 
         # Check keyframe count and sizes
         if len(self.keyframes_jpeg_base64) > 3:
-            errors.append(f"Maximum 3 keyframes allowed, got {len(self.keyframes_jpeg_base64)}")
+            errors.append(
+                f"Maximum 3 keyframes allowed, got {len(self.keyframes_jpeg_base64)}"
+            )
         for i, b64 in enumerate(self.keyframes_jpeg_base64):
             # Base64 string length to approximate byte size: len * 3/4
             approx_bytes = len(b64) * 0.75
             if approx_bytes > 150 * 1024:
-                errors.append(f"Keyframe #{i} exceeds 150 KB limit ({approx_bytes / 1024:.1f} KB)")
+                errors.append(
+                    f"Keyframe #{i} exceeds 150 KB limit ({approx_bytes / 1024:.1f} KB)"
+                )
 
         return errors
-

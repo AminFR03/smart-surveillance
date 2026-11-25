@@ -2,9 +2,9 @@
 
 from collections import deque
 from datetime import datetime, timedelta, timezone
-from fog_edge.domain.detection import BBox, KeyPoint, Pose, Track
+
+from fog_edge.domain.detection import BBox, KeyPoint, Pose
 from fog_edge.domain.pose_features import (
-    PoseFeatureTracker,
     compute_wrist_speed,
     evaluate_person_down,
 )
@@ -73,15 +73,19 @@ def test_evaluate_person_down():
     now = datetime(2026, 11, 20, 12, 0, 5, tzinfo=timezone.utc)
     # Upright bbox history (aspect_ratio = 40/120 = 0.33 < 0.8)
     upright_bbox = BBox(x1=100, y1=100, x2=140, y2=220)
-    bbox_history = deque([
-        (now - timedelta(seconds=1.5), upright_bbox),
-        (now - timedelta(seconds=1.0), upright_bbox),
-    ])
+    bbox_history = deque(
+        [
+            (now - timedelta(seconds=1.5), upright_bbox),
+            (now - timedelta(seconds=1.0), upright_bbox),
+        ]
+    )
 
     # Now person is fallen on ground: aspect_ratio = 120/40 = 3.0 > 1.2
     fallen_bbox = BBox(x1=80, y1=180, x2=200, y2=220)
     fallen_pose = create_test_pose(track_id=1, is_upright=False)
-    pose_history = deque([(now - timedelta(seconds=1.0), create_test_pose(1, is_upright=True))])
+    pose_history = deque(
+        [(now - timedelta(seconds=1.0), create_test_pose(1, is_upright=True))]
+    )
 
     is_down = evaluate_person_down(
         current_pose=fallen_pose,
@@ -97,10 +101,12 @@ def test_person_down_rejected_if_always_horizontal():
     now = datetime(2026, 11, 20, 12, 0, 5, tzinfo=timezone.utc)
     # Always horizontal (e.g. fallen luggage or bench detected as person)
     horizontal_box = BBox(x1=80, y1=180, x2=200, y2=220)
-    bbox_history = deque([
-        (now - timedelta(seconds=1.5), horizontal_box),
-        (now - timedelta(seconds=1.0), horizontal_box),
-    ])
+    bbox_history = deque(
+        [
+            (now - timedelta(seconds=1.5), horizontal_box),
+            (now - timedelta(seconds=1.0), horizontal_box),
+        ]
+    )
     fallen_pose = create_test_pose(track_id=1, is_upright=False)
 
     is_down = evaluate_person_down(
@@ -112,4 +118,3 @@ def test_person_down_rejected_if_always_horizontal():
     )
     # Rejected because was not vertical in the last 2s
     assert is_down is False
-

@@ -1,6 +1,5 @@
 """Unit tests for zones and geometric inclusion algorithms."""
 
-import pytest
 from fog_edge.domain.detection import BBox, Track
 from fog_edge.domain.zones import (
     Zone,
@@ -71,11 +70,21 @@ def test_zone_checker_restricted_zone():
     )
     checker = ZoneChecker(zones=[zone_normal, zone_restricted])
 
-    track_normal = Track(track_id=1, label="person", bbox=BBox(x1=20, y1=20, x2=80, y2=80), confidence=0.9)
+    track_normal = Track(
+        track_id=1,
+        label="person",
+        bbox=BBox(x1=20, y1=20, x2=80, y2=80),
+        confidence=0.9,
+    )
     assert checker.is_in_restricted_zone(track_normal) is False
     assert len(checker.get_zones_for_track(track_normal)) == 1
 
-    track_intruder = Track(track_id=2, label="person", bbox=BBox(x1=220, y1=220, x2=280, y2=280), confidence=0.9)
+    track_intruder = Track(
+        track_id=2,
+        label="person",
+        bbox=BBox(x1=220, y1=220, x2=280, y2=280),
+        confidence=0.9,
+    )
     assert checker.is_in_restricted_zone(track_intruder) is True
 
 
@@ -97,4 +106,3 @@ def test_parse_zones_yaml_data():
     assert zones[0].name == "zone-entrance"
     assert zones[0].kind == "entrance"
     assert len(zones[0].polygon) == 4
-

@@ -37,4 +37,3 @@ DEFAULT_REASON_WEIGHTS: dict[str, int] = {
 def classify(score: int) -> Severity:
     """Returns the severity level for a given score."""
     return severity_from_score(score)
-

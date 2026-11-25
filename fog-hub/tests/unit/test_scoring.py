@@ -1,6 +1,5 @@
 """Tests unitaires pour le moteur de scoring du fog-hub (pure Python, sans vidéo)."""
 
-import pytest
 from fog_hub.domain.scoring import (
     DEFAULT_REASON_WEIGHTS,
     classify,
@@ -42,4 +41,3 @@ def test_classify_boundaries():
     assert classify(59) == "suspect"
     assert classify(60) == "critical"
     assert classify(100) == "critical"
-

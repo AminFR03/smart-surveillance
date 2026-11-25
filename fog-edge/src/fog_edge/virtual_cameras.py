@@ -63,14 +63,18 @@ class SimulationOptions:
     torch_threads: Optional[int] = (
         None  # threads CPU par caméra ; None = choix de PyTorch
     )
+    node_id: Optional[str] = (
+        None  # nœud qui fait tourner la caméra (None = son principal)
+    )
 
 
 def config_for(camera: VirtualCamera, options: SimulationOptions) -> EdgeConfig:
     """Configuration of the real fog-edge pipeline for one virtual camera."""
+    node = options.node_id or camera.fog_node
     config = EdgeConfig(
         site=options.site,
         camera_id=camera.camera_id,
-        fog_node=camera.fog_node,
+        fog_node=node,
         source=f"file:{Path(options.videos_dir) / camera.video_file}",
         fps_limit=options.fps,
         confidence=options.confidence,
@@ -79,7 +83,9 @@ def config_for(camera: VirtualCamera, options: SimulationOptions) -> EdgeConfig:
         mqtt_host=options.mqtt_host,
         mqtt_port=options.mqtt_port,
         pose_enabled=options.pose,  # pose sur déclenchement seulement (--pose)
-        outbox_path=str(FOG_EDGE_DIR / ".data" / f"outbox-{camera.camera_id}.db"),
+        outbox_path=str(
+            FOG_EDGE_DIR / ".data" / f"outbox-{camera.camera_id}-{node}.db"
+        ),
         metrics_port=camera.metrics_port,
         model_det_path=options.model,
         model_pose_path=str(FOG_EDGE_DIR / "models" / "yolov8n-pose.pt"),
@@ -184,9 +190,8 @@ def launch_cameras(
     return 0 if all(code == 0 for code in codes.values()) else 1
 
 
-def parse_options(
-    argv: Optional[Sequence[str]] = None, description: str = ""
-) -> SimulationOptions:
+def build_parser(description: str = "") -> argparse.ArgumentParser:
+    """Options communes aux caméras virtuelles et aux nœuds (simulation/node.py)."""
     defaults = SimulationOptions()
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument(
@@ -238,16 +243,17 @@ def parse_options(
         "--loop", action="store_true", help="rejouer la vidéo en boucle"
     )
     parser.add_argument(
-        "--cameras",
-        nargs="+",
-        choices=list(CAMERAS),
-        default=list(defaults.cameras),
-        help="caméras à lancer (main.py), ex. --cameras cam-01 cam-02",
+        "--torch-threads",
+        type=int,
+        default=None,
+        help="threads CPU par caméra (défaut : cœurs / nombre de caméras)",
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def options_from_args(args: argparse.Namespace) -> SimulationOptions:
     return replace(
-        defaults,
-        cameras=tuple(dict.fromkeys(args.cameras)),
+        SimulationOptions(),
         videos_dir=args.videos_dir,
         zones_dir=args.zones_dir,
         site=args.site,
@@ -261,4 +267,20 @@ def parse_options(
         stream_host=args.stream_host,
         pose=args.pose,
         loop=args.loop,
+        torch_threads=args.torch_threads,
     )
+
+
+def parse_options(
+    argv: Optional[Sequence[str]] = None, description: str = ""
+) -> SimulationOptions:
+    parser = build_parser(description)
+    parser.add_argument(
+        "--cameras",
+        nargs="+",
+        choices=list(CAMERAS),
+        default=list(SimulationOptions().cameras),
+        help="caméras à lancer (main.py), ex. --cameras cam-01 cam-02",
+    )
+    args = parser.parse_args(argv)
+    return replace(options_from_args(args), cameras=tuple(dict.fromkeys(args.cameras)))

@@ -4,7 +4,7 @@
 
 Toutes les commandes sont pour PowerShell (Windows).
 Une commande a la fois. Ne pas utiliser "&&" (PowerShell 5.1 ne le connait pas).
-Branche Git : feat/dashboard-v2 (dossier C:\smart-surveillance).
+Branche Git : main (dossier C:\smart-surveillance).
 
 
 --------------------------------------------------------------------------
@@ -61,9 +61,10 @@ TERMINAL 3 - le FOG-HUB (le cerveau : transforme ce que voient les cameras en al
     ..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl
 
     -> attendre : "Fog-hub demarre : en attente des pistes des cameras"
-    -> regles : zone interdite (pieds dans la zone rouge 2 s), rodeur pres d'une
+    -> regles : zone interdite (pieds dans la zone 2 s), rodeur pres d'une
        voiture (20 s), tour de 3 voitures (5 min), bagarre (pose : poignets >= 4,0),
-       personne au sol ; bonus nuit (21h-6h) et multi-cameras (meme type en 10 s).
+       personne au sol ; bonus nuit (21h-6h) et multi-cameras (meme evenement
+       en 10 s : bagarre, ou intrusion dans la MEME zone ; jamais pour le rodeur).
     -> gravite : bagarre vue par 1 camera = Suspecte ; confirmee par 2 cameras
        = Critique + sirene locale (message "*** [ALARME LOCALE] ***" ici).
     -> anti-spam : une alerte par camera et par type toutes les 30 s
@@ -111,7 +112,7 @@ TERMINAL 5 - les 3 cameras  (COMMANDE PRINCIPALE DE LA DEMO)
     -> --pose : YOLOv8n-pose regarde les bras quand 2 personnes sont proches
        (candidat "fast_arms"). Le HUB decide : bagarre seulement si les
        poignets vont a 4,0 ou plus. Sur EPFL (gens qui discutent : max 3,4)
-       -> 0 alerte violence. Les zones interdites sont dessinees en ROUGE.
+       -> 0 alerte violence. Zones interdites : bas de l image (non dessinees).
     -> --loop : les videos recommencent en boucle (pratique pendant la presentation).
     -> LES 3 CAMERAS S'AFFICHENT EN DIRECT EN HAUT DU DASHBOARD
        (http://localhost:5173), avec les boites et les numeros de piste.
@@ -123,7 +124,7 @@ TERMINAL 5 - les 3 cameras  (COMMANDE PRINCIPALE DE LA DEMO)
     -> arreter : Ctrl+C dans le terminal.
 
     -> resultat mesure (69 s) : environ 5 alertes "Intrusion" (Suspecte) quand
-       des gens marchent dans la bande rouge, avec la vraie image de la camera.
+       des gens marchent dans le bas de l image (zone interdite), avec la vraie image de la camera.
        0 alerte critique.
 
     BONUS (montrer la violence en direct) : 2 cameras sur des bagarres (airtlab).
@@ -162,7 +163,7 @@ TERMINAL 6 (facultatif) - les messages MQTT bruts (JSON, defile tres vite)
      les alertes en dessous. Elles demarrent EN MEME TEMPS (barriere).
    - Meme lieu, 3 angles : le meme groupe de 3 personnes est vu par les
      3 cameras vers 15-35 s. Le montrer du doigt dans les 3 images.
-   - Montrer la bande ROUGE (zone interdite) sur les images. Quand une
+   - Zone interdite = le bas de l image (non dessinee). Quand une
      personne y reste 2 s, une VRAIE alerte "Intrusion" (Suspecte) arrive
      dans le dashboard, avec l'image de la camera a ce moment-la.
      Dans le terminal 3 (hub) : la ligne "Alerte suspect intrusion ...".
@@ -197,6 +198,16 @@ TERMINAL 6 (facultatif) - les messages MQTT bruts (JSON, defile tres vite)
      (fog-hub\data\fog_hub_outbox.db) si le cloud est injoignable, puis les
      envoie au retour ("Outbox videe : N alertes transmises au cloud").
    - Filtrer : Type = Intrusion / Violence, Gravite = Suspecte / Critique.
+
+4 bis) PANNE D'UN NOEUD (2 min) - seulement si on lance les NOEUDS (partie 8)
+   - Montrer le moniteur (terminal 4) : "Noeuds fog-edge", les 3 en ligne.
+   - Fermer brutalement la fenetre du noeud edge-2 (= panne).
+   - Environ 6 a 10 s plus tard : edge-2 "hors ligne", et cam-02 repart
+     sur un autre noeud : colonne Noeud = "edge-1 (reprise)".
+   - Les pistes et les alertes de cam-02 continuent.
+   - Relancer edge-2 : le secours lui rend sa camera.
+   - Phrase cle : "les noeuds se surveillent entre eux par heartbeat ;
+     sans chef, chacun applique la meme regle et un seul reprend la camera".
 
 5) CONCLUSION
    - "Le systeme signale des comportements suspects ; c'est toujours un
@@ -250,7 +261,7 @@ TERMINAL 6 (facultatif) - les messages MQTT bruts (JSON, defile tres vite)
        2. le terminal 1 a ete lance APRES $env:MQTT_ENABLED="true"
           (sinon relancer l'API) ;
        3. Mosquitto tourne : docker start mosquitto.
-    -> normal aussi : une intrusion demande 2 s dans la zone rouge, et une
+    -> normal aussi : une intrusion demande 2 s dans la zone interdite, et une
        meme alerte n'est pas repetee pendant 30 s (anti-spam).
 
 * Trop d'alertes violence (fausses alertes)
@@ -340,3 +351,85 @@ Le code ne change pas : il suffit de remplacer les 3 fichiers.
      partout (flouter les passants si on publie).
 
 ==========================================================================
+
+
+--------------------------------------------------------------------------
+ 8. LES 3 NOEUDS QUI COMMUNIQUENT + PANNE D'UN NOEUD (heartbeat, reprise)
+--------------------------------------------------------------------------
+
+L'IDEE
+  - 1 noeud = 1 PC = 1 camera principale :
+      edge-1 -> cam-01     edge-2 -> cam-02     edge-3 -> cam-03
+  - Chaque noeud publie toutes les 2 s un HEARTBEAT sur MQTT :
+      surveillance/parking-nord/edge-2/heartbeat
+      { en ligne, cameras qui tournent, cameras qu'il sait reprendre, CPU }
+  - Chaque noeud ECOUTE les heartbeats des 2 autres : ils se connaissent.
+  - Panne = plus de heartbeat pendant 10 s, OU message "offline" envoye par
+    le broker a la place du noeud mort (last will, environ 6 s apres).
+  - Alors le noeud de secours le MOINS CHARGE lance la camera du noeud mort
+    (egalite : le plus petit nom, edge-1 avant edge-3). Pas de chef : chaque
+    noeud applique la meme regle, donc un seul reprend la camera.
+  - Quand le noeud revient, le secours lui REND sa camera.
+  - Un noeud jamais vu (pas encore lance) n'est pas "en panne" : on attend.
+  - Le code : fog-edge\src\fog_edge\domain\cluster.py (la regle) et
+    fog-edge\src\fog_edge\node.py (le noeud).
+
+A) TESTER SUR UN SEUL PC (3 terminaux, a la place du terminal 5)
+
+    cd C:\smart-surveillance\fog-edge
+    .\.venv\Scripts\python.exe simulation\node.py --node edge-1 --backup cam-02 cam-03 --loop --pose --torch-threads 2
+
+    (2e terminal : --node edge-2 --backup cam-01 cam-03)
+    (3e terminal : --node edge-3 --backup cam-01 cam-02)
+
+    -> --backup : les cameras que ce noeud peut reprendre (il lui faut la video).
+    -> --torch-threads 2 : 3 noeuds sur le meme PC se partagent le processeur.
+    -> le moniteur (terminal 4) montre "Noeuds fog-edge" et la colonne "Noeud".
+    -> PANNE : fermer la fenetre du terminal de edge-2 (ou Ctrl+C).
+       Dans le terminal de edge-1 :
+         "[edge-1] noeud edge-2 HORS LIGNE (panne ?)"
+         "[edge-1] REPRISE : edge-2 est hors ligne, je lance sa camera cam-02"
+    -> RETOUR : relancer edge-2 :
+         "[edge-1] edge-2 est revenu : je lui rends la camera cam-02"
+         "[edge-2] lance sa camera cam-02"
+
+B) SUR 3 VRAIS PC (meme Wi-Fi ou meme switch)
+
+  Exemple d'adresses (ipconfig -> "Adresse IPv4") :
+      PC1 = 192.168.1.10 (Mosquitto + fog-hub + cloud + dashboard + edge-1)
+      PC2 = 192.168.1.11 (edge-2)       PC3 = 192.168.1.12 (edge-3)
+
+  A faire une fois (vous-memes) :
+    - Pare-feu Windows : autoriser le port 1883 sur PC1, et les ports
+      8101-8103 sur les 3 PC (images des cameras).
+    - Sur chaque PC : le projet, fog-edge\.venv, les modeles, et les videos
+      des cameras qu'il peut reprendre (eval\videos\cam01.mp4 ...).
+
+  PC1 : terminaux 1 a 4 comme d'habitude, puis :
+    .\.venv\Scripts\python.exe simulation\node.py --node edge-1 --backup cam-02 cam-03 --loop --pose --stream-host 0.0.0.0
+
+  PC2 :
+    cd C:\smart-surveillance\fog-edge
+    .\.venv\Scripts\python.exe simulation\node.py --node edge-2 --backup cam-01 cam-03 --loop --pose --mqtt-host 192.168.1.10 --stream-host 0.0.0.0
+
+  PC3 :
+    cd C:\smart-surveillance\fog-edge
+    .\.venv\Scripts\python.exe simulation\node.py --node edge-3 --backup cam-01 cam-02 --loop --pose --mqtt-host 192.168.1.10 --stream-host 0.0.0.0
+
+  Fog-hub (PC1, terminal 3) : dire ou prendre les images cles des 3 PC :
+    ..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl --snapshots "cam-01=http://127.0.0.1:8101/snapshot.jpg,cam-02=http://192.168.1.11:8102/snapshot.jpg,cam-03=http://192.168.1.12:8103/snapshot.jpg"
+
+  Dashboard (PC1, terminal 2) : AVANT npm run dev :
+    $env:VITE_CAMERA_FEEDS="cam-01=http://localhost:8101,cam-02=http://192.168.1.11:8102,cam-03=http://192.168.1.12:8103"
+
+  Moniteur (n'importe quel PC) :
+    .\.venv\Scripts\python.exe simulation\mqtt_monitor.py --host 192.168.1.10
+
+LIMITES (a dire honnetement)
+  - Apres une reprise sur un autre PC, l'image de la camera dans le dashboard
+    reste "Hors ligne" (son adresse a change) ; les pistes et les ALERTES
+    continuent, c'est ce qui compte.
+  - Mosquitto sur PC1 est un point unique de panne : si PC1 tombe, tout
+    s'arrete. Plus tard : un Mosquitto par PC, relies entre eux (bridge).
+  - Sur un seul PC, les "noeuds" sont des processus : la logique est la meme
+    que sur 3 machines, mais la panne d'un PC entier n'est pas reelle.

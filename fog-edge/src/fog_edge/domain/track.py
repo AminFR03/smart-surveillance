@@ -3,4 +3,3 @@
 from fog_edge.domain.detection import BBox, Label, Track
 
 __all__ = ["BBox", "Label", "Track"]
-

@@ -1,7 +1,8 @@
 """Cas d'usage : d'une détection à une alerte v2 envoyée au cloud.
 
 - anti-spam : une seule alerte par (caméra, type) pendant le cooldown, sauf si c'est plus grave ;
-- multi-caméras : le même type vu par une autre caméra dans les 10 s → bonus multi_camera ;
+- multi-caméras : le même événement vu par une autre caméra dans les 10 s → bonus multi_camera
+  (bagarre ; intrusion seulement dans la même zone ; voir `_same_incident`) ;
 - nuit : bonus seulement s'il y a déjà une vraie raison (contrat v2) ;
 - une alerte envoyée n'est jamais modifiée : une aggravation = une nouvelle alerte.
 """
@@ -149,8 +150,7 @@ class AlertDispatcher:
         others = [
             d
             for d in self._recent
-            if d.event_type == detection.event_type
-            and d.camera_id != detection.camera_id
+            if d.camera_id != detection.camera_id and _same_incident(d, detection)
         ]
         self._recent.append(detection)
         cameras = sorted({detection.camera_id, *(d.camera_id for d in others)})
@@ -160,8 +160,28 @@ class AlertDispatcher:
     def _keyframes(self, detection: Detection, cameras: list[str]) -> list[str]:
         frames = [f for f in detection.keyframes_jpeg_base64 if len(f) <= 204_800]
         if len(frames) < 3:
-            frames += self.keyframes.keyframes(cameras)
+            # La caméra qui a vu l'événement d'abord : sa photo est la première affichée.
+            ordered = [detection.camera_id] + [
+                c for c in cameras if c != detection.camera_id
+            ]
+            frames += self.keyframes.keyframes(ordered)
         return frames[:3] or [PLACEHOLDER_JPEG]
+
+
+def _same_incident(a: Detection, b: Detection) -> bool:
+    """Deux caméras voient-elles le même événement ? Sans ré-identification des personnes :
+    - bagarre : oui si les deux la voient dans les 10 s (c'est ce qui la rend critique) ;
+    - intrusion : seulement dans la MÊME zone (une zone vue par deux caméras porte le même
+      nom dans leurs deux fichiers) ; deux zones différentes = deux personnes différentes ;
+    - rôdeur : jamais (rien ne prouve que c'est la même personne).
+    """
+    if a.event_type != b.event_type:
+        return False
+    if a.event_type == "violence":
+        return True
+    if a.event_type == "intrusion":
+        return a.zone is not None and a.zone == b.zone
+    return False
 
 
 # Image grise « pas d'image » (160×90) : le contrat exige au moins une image clé, même si

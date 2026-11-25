@@ -30,4 +30,3 @@ class LocalClipStore:
             os.remove(clip_path)
             return True
         return False
-

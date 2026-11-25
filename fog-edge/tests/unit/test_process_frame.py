@@ -1,6 +1,7 @@
 """Unit tests for ProcessFrameUseCase orchestration using fake adapters."""
 
 from datetime import datetime, timezone
+
 from fog_edge.adapters.fakes import (
     FakeLocalAlarm,
     FakeMetricsCollector,
@@ -19,7 +20,12 @@ from fog_edge.domain.zones import ZoneChecker
 
 def test_process_frame_publishes_tracks():
     # 1. Setup fakes
-    t1 = Track(track_id=10, label="person", bbox=BBox(x1=50, y1=50, x2=100, y2=150), confidence=0.88)
+    t1 = Track(
+        track_id=10,
+        label="person",
+        bbox=BBox(x1=50, y1=50, x2=100, y2=150),
+        confidence=0.88,
+    )
     fake_tracker = FakeTracker(tracks_sequence=[[t1]])
     track_pub = InMemoryTrackPublisher()
     cand_pub = InMemoryCandidatePublisher()
@@ -71,8 +77,18 @@ def test_process_frame_publishes_tracks():
 
 def test_process_frame_triggers_candidate_and_alarm():
     # Two people close together with fast wrist movements
-    p1 = Track(track_id=1, label="person", bbox=BBox(x1=100, y1=100, x2=150, y2=250), confidence=0.9)
-    p2 = Track(track_id=2, label="person", bbox=BBox(x1=120, y1=100, x2=170, y2=250), confidence=0.9)
+    p1 = Track(
+        track_id=1,
+        label="person",
+        bbox=BBox(x1=100, y1=100, x2=150, y2=250),
+        confidence=0.9,
+    )
+    p2 = Track(
+        track_id=2,
+        label="person",
+        bbox=BBox(x1=120, y1=100, x2=170, y2=250),
+        confidence=0.9,
+    )
 
     track_pub = InMemoryTrackPublisher()
     cand_pub = InMemoryCandidatePublisher()
@@ -113,11 +129,13 @@ def test_process_frame_triggers_candidate_and_alarm():
     use_case.execute(Frame(image=None, timestamp=t0, frame_index=1))
     # Frame 2: 0.6s later -> window completes
     from datetime import timedelta
-    use_case.execute(Frame(image=None, timestamp=t0 + timedelta(seconds=0.6), frame_index=2))
+
+    use_case.execute(
+        Frame(image=None, timestamp=t0 + timedelta(seconds=0.6), frame_index=2)
+    )
 
     # Candidate should have been published
     assert len(cand_pub.published) == 1
     cand = cand_pub.published[0]
     assert cand.camera_id == "cam-01"
     assert set(cand.track_ids) == {1, 2}
-

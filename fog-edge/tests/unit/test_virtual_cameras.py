@@ -80,9 +80,20 @@ def test_each_camera_uses_its_own_video_zones_and_outbox(
     assert config.source == f"file:{tmp_path / CAMERAS[camera_id].video_file}"
     assert Path(config.zones_file).is_file()
     assert Path(config.tracker_config).is_file()
-    assert Path(config.outbox_path).name == f"outbox-{camera_id}.db"
+    node = CAMERAS[camera_id].fog_node
+    assert Path(config.outbox_path).name == f"outbox-{camera_id}-{node}.db"
+    assert config.fog_node == node
     assert config.pose_enabled is False
     assert config.camera_id == camera_id
+
+
+def test_a_camera_taken_over_reports_the_node_that_runs_it(tmp_path: Path) -> None:
+    options = SimulationOptions(videos_dir=tmp_path, node_id="edge-3")
+
+    config = config_for(CAMERAS["cam-02"], options)
+
+    assert config.fog_node == "edge-3"
+    assert Path(config.outbox_path).name == "outbox-cam-02-edge-3.db"
 
 
 def test_default_videos_folder_is_eval_videos() -> None:

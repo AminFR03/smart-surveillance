@@ -96,3 +96,65 @@ def test_ignores_garbage_and_foreign_topics() -> None:
     state.on_message("other/topic", b"{}", now=0)
 
     assert "en attente des caméras" in screen(state, 0)
+
+
+def heartbeat(node: str, *running: str, online: bool = True) -> bytes:
+    return json.dumps(
+        {
+            "node_id": node,
+            "online": online,
+            "running": list(running),
+            "cpu_percent": 42.0,
+        }
+    ).encode()
+
+
+def test_nodes_and_the_camera_taken_over_are_shown() -> None:
+    state = MonitorState()
+    state.on_message("surveillance/parking-nord/cam-02/tracks", tracks("cam-02"), now=0)
+    state.on_message(
+        "surveillance/parking-nord/edge-2/heartbeat",
+        heartbeat("edge-2", online=False),
+        now=0,
+    )
+    state.on_message(
+        "surveillance/parking-nord/edge-3/heartbeat",
+        heartbeat("edge-3", "cam-03", "cam-02"),
+        now=0,
+    )
+
+    text = screen(state, 1)
+
+    cam02 = next(row for row in text.splitlines() if row.startswith("cam-02"))
+    assert "edge-3 (reprise)" in cam02
+    assert re.search(r"edge-2\s+○ hors ligne", text)
+    assert re.search(
+        r"edge-3\s+● en ligne\s+CPU\s+42 %\s+caméras : cam-03, cam-02", text
+    )
+
+
+def test_a_silent_node_turns_offline_after_10_seconds() -> None:
+    state = MonitorState()
+    state.on_message(
+        "surveillance/parking-nord/edge-1/heartbeat",
+        heartbeat("edge-1", "cam-01"),
+        now=0,
+    )
+
+    assert "en ligne" in screen(state, 10)
+    assert "hors ligne" in screen(state, 10.5)
+
+
+def test_tracks_after_an_offline_status_mean_the_camera_runs_again() -> None:
+    state = MonitorState()
+    state.on_message(
+        "surveillance/parking-nord/edge-2/status",
+        json.dumps({"state": "offline", "camera_id": "cam-02"}).encode(),
+        now=0,
+    )
+
+    state.on_message("surveillance/parking-nord/cam-02/tracks", tracks("cam-02"), now=1)
+
+    assert "online" in next(
+        row for row in screen(state, 1).splitlines() if row.startswith("cam-02")
+    )

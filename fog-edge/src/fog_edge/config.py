@@ -2,12 +2,12 @@
 
 import os
 from dataclasses import dataclass
-from pathlib import Path
 
 
 @dataclass(frozen=True)
 class EdgeConfig:
     """Strongly-typed runtime configuration for a fog-edge camera instance."""
+
     site: str
     camera_id: str
     fog_node: str
@@ -89,12 +89,22 @@ class EdgeConfig:
         if not self.fog_node:
             raise ValueError("Configuration error: FOG_NODE must be set.")
         if not self.source:
-            raise ValueError("Configuration error: SOURCE must be set (e.g. file:..., webcam:..., rtsp://...).")
+            raise ValueError(
+                "Configuration error: SOURCE must be set (e.g. file:..., webcam:..., rtsp://...)."
+            )
         if self.fps_limit <= 0:
-            raise ValueError(f"Configuration error: FPS_LIMIT must be positive, got {self.fps_limit}")
+            raise ValueError(
+                f"Configuration error: FPS_LIMIT must be positive, got {self.fps_limit}"
+            )
         if self.input_size not in (320, 640, 1280):
-            raise ValueError(f"Configuration error: INPUT_SIZE should be 320, 640 or 1280, got {self.input_size}")
+            raise ValueError(
+                f"Configuration error: INPUT_SIZE should be 320, 640 or 1280, got {self.input_size}"
+            )
         if not (0.0 < self.confidence < 1.0):
-            raise ValueError(f"Configuration error: CONFIDENCE must be in ]0, 1[, got {self.confidence}")
+            raise ValueError(
+                f"Configuration error: CONFIDENCE must be in ]0, 1[, got {self.confidence}"
+            )
         if self.buffer_seconds < 1.0:
-            raise ValueError(f"Configuration error: BUFFER_SECONDS must be >= 1.0, got {self.buffer_seconds}")
+            raise ValueError(
+                f"Configuration error: BUFFER_SECONDS must be >= 1.0, got {self.buffer_seconds}"
+            )

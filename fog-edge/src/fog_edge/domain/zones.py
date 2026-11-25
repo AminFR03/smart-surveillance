@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Any, Literal, Sequence
+
 from fog_edge.domain.detection import BBox, Track
 
 ZoneKind = Literal["parking_spots", "restricted", "entrance", "general"]
@@ -10,16 +11,21 @@ ZoneKind = Literal["parking_spots", "restricted", "entrance", "general"]
 @dataclass(frozen=True)
 class Zone:
     """Configured spatial zone defined by a polygon in pixel space."""
+
     name: str
     kind: ZoneKind
     polygon: tuple[tuple[float, float], ...]  # List of (x, y) vertices
 
     def __post_init__(self) -> None:
         if len(self.polygon) < 3:
-            raise ValueError(f"Zone {self.name} polygon must contain at least 3 vertices")
+            raise ValueError(
+                f"Zone {self.name} polygon must contain at least 3 vertices"
+            )
 
 
-def point_in_polygon(point: tuple[float, float], polygon: Sequence[tuple[float, float]]) -> bool:
+def point_in_polygon(
+    point: tuple[float, float], polygon: Sequence[tuple[float, float]]
+) -> bool:
     """Ray casting algorithm to determine if a 2D point is inside an arbitrary polygon.
 
     Handles convex, concave and self-intersecting boundaries.
@@ -58,10 +64,7 @@ def bbox_overlaps_zone(bbox: BBox, zone: Zone) -> bool:
 
 
 def rescale_polygon(
-    polygon: Sequence[tuple[float, float]],
-    orig_w: int,
-    orig_h: int,
-    target_size: int
+    polygon: Sequence[tuple[float, float]], orig_w: int, orig_h: int, target_size: int
 ) -> tuple[tuple[float, float], ...]:
     """Rescales polygon coordinates when image input size differs from reference resolution."""
     scale_x = target_size / orig_w
@@ -78,7 +81,7 @@ def parse_zones_dict(data: dict[str, Any], input_size: int = 0) -> list[Zone]:
     for item in data.get("zones", []):
         name = item["name"]
         kind = item["kind"]
-        raw_poly = [tuple(float(c) for c in pt) for pt in item["polygon"]]
+        raw_poly = [(float(pt[0]), float(pt[1])) for pt in item["polygon"]]
 
         if input_size > 0 and (orig_w != input_size or orig_h != input_size):
             poly = rescale_polygon(raw_poly, orig_w, orig_h, input_size)
@@ -93,6 +96,7 @@ def parse_zones_dict(data: dict[str, Any], input_size: int = 0) -> list[Zone]:
 @dataclass
 class ZoneChecker:
     """Evaluator checking tracks against active camera zones."""
+
     zones: list[Zone]
 
     def get_zones_for_track(self, track: Track) -> list[Zone]:

@@ -12,7 +12,7 @@ import argparse
 import os
 import sys
 import time
-from pathlib import Path
+
 import numpy as np
 
 try:
@@ -24,11 +24,15 @@ try:
     import cv2
     from ultralytics import YOLO
 except ImportError as e:
-    print(f"Erreur d'import : {e}. Assurez-vous d'avoir installé ultralytics et opencv.")
+    print(
+        f"Erreur d'import : {e}. Assurez-vous d'avoir installé ultralytics et opencv."
+    )
     sys.exit(1)
 
 
-def generate_synthetic_frames(num_frames: int = 60, width: int = 1280, height: int = 720) -> list[np.ndarray]:
+def generate_synthetic_frames(
+    num_frames: int = 60, width: int = 1280, height: int = 720
+) -> list[np.ndarray]:
     """Generates synthetic video frames containing test rectangles and silhouettes."""
     frames = []
     for i in range(num_frames):
@@ -64,14 +68,15 @@ def load_video_frames(video_path: str, max_frames: int = 100) -> list[np.ndarray
     return frames
 
 
-def run_benchmark_mode(name: str, runner_fn, frames: list[np.ndarray], warmup: int = 10) -> dict:
+def run_benchmark_mode(
+    name: str, runner_fn, frames: list[np.ndarray], warmup: int = 10
+) -> dict:
     """Runs a benchmark runner function over frames and records metrics."""
     # Warmup
     for f in frames[:warmup]:
         runner_fn(f)
 
     process = psutil.Process() if psutil else None
-    mem_before = process.memory_info().rss / (1024 * 1024) if process else 0.0
 
     times = []
     t_start = time.perf_counter()
@@ -101,10 +106,18 @@ def run_benchmark_mode(name: str, runner_fn, frames: list[np.ndarray], warmup: i
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Benchmark FPS et ressources pour le nœud fog-edge")
-    parser.add_argument("--video", type=str, default="", help="Chemin vers une vidéo d'évaluation")
-    parser.add_argument("--frames", type=int, default=80, help="Nombre d'images pour le test")
-    parser.add_argument("--update-readme", action="store_true", help="Mettre à jour eval/README.md")
+    parser = argparse.ArgumentParser(
+        description="Benchmark FPS et ressources pour le nœud fog-edge"
+    )
+    parser.add_argument(
+        "--video", type=str, default="", help="Chemin vers une vidéo d'évaluation"
+    )
+    parser.add_argument(
+        "--frames", type=int, default=80, help="Nombre d'images pour le test"
+    )
+    parser.add_argument(
+        "--update-readme", action="store_true", help="Mettre à jour eval/README.md"
+    )
     args = parser.parse_args()
 
     print("=== Démarrage du benchmark fog-edge ===")
@@ -112,15 +125,23 @@ def main():
         print(f"Chargement des images depuis la vidéo: {args.video}")
         frames = load_video_frames(args.video, max_frames=args.frames)
     else:
-        print("Aucune vidéo fournie ou fichier inexistant -> génération de frames synthétiques")
+        print(
+            "Aucune vidéo fournie ou fichier inexistant -> génération de frames synthétiques"
+        )
         frames = generate_synthetic_frames(num_frames=args.frames)
 
-    print(f"Nombre d'images prêtes : {len(frames)} (résolution {frames[0].shape[1]}x{frames[0].shape[0]})")
+    print(
+        f"Nombre d'images prêtes : {len(frames)} (résolution {frames[0].shape[1]}x{frames[0].shape[0]})"
+    )
 
     print("\nChargement des modèles YOLO...")
     model_det = YOLO("yolov8n.pt")
     model_pose = YOLO("yolov8n-pose.pt")
-    tracker_cfg = "config/bytetrack.yaml" if os.path.exists("config/bytetrack.yaml") else "bytetrack.yaml"
+    tracker_cfg = (
+        "config/bytetrack.yaml"
+        if os.path.exists("config/bytetrack.yaml")
+        else "bytetrack.yaml"
+    )
 
     results = []
 
@@ -128,8 +149,10 @@ def main():
     print("\n[1/5] Test Détection seule (imgsz=640)...")
     res1 = run_benchmark_mode(
         "Détection seule (640px)",
-        lambda f: model_det(f, imgsz=640, conf=0.4, classes=[0, 2, 3, 5, 7], verbose=False),
-        frames
+        lambda f: model_det(
+            f, imgsz=640, conf=0.4, classes=[0, 2, 3, 5, 7], verbose=False
+        ),
+        frames,
     )
     results.append(res1)
 
@@ -137,8 +160,10 @@ def main():
     print("[2/5] Test Détection seule (imgsz=320)...")
     res2 = run_benchmark_mode(
         "Détection seule (320px)",
-        lambda f: model_det(f, imgsz=320, conf=0.4, classes=[0, 2, 3, 5, 7], verbose=False),
-        frames
+        lambda f: model_det(
+            f, imgsz=320, conf=0.4, classes=[0, 2, 3, 5, 7], verbose=False
+        ),
+        frames,
     )
     results.append(res2)
 
@@ -146,8 +171,16 @@ def main():
     print("[3/5] Test Détection + ByteTrack...")
     res3 = run_benchmark_mode(
         "Détection + ByteTrack",
-        lambda f: model_det.track(f, imgsz=640, conf=0.4, persist=True, tracker=tracker_cfg, classes=[0, 2, 3, 5, 7], verbose=False),
-        frames
+        lambda f: model_det.track(
+            f,
+            imgsz=640,
+            conf=0.4,
+            persist=True,
+            tracker=tracker_cfg,
+            classes=[0, 2, 3, 5, 7],
+            verbose=False,
+        ),
+        frames,
     )
     results.append(res3)
 
@@ -156,20 +189,27 @@ def main():
     res4 = run_benchmark_mode(
         "Pose seule (640px)",
         lambda f: model_pose(f, imgsz=640, conf=0.4, verbose=False),
-        frames
+        frames,
     )
     results.append(res4)
 
     # 4. Pire cas : Détection + Tracking + Pose
     print("[5/5] Test Pire Cas : Détection + Tracking + Pose...")
+
     def worst_case_runner(f):
-        model_det.track(f, imgsz=640, conf=0.4, persist=True, tracker=tracker_cfg, classes=[0, 2, 3, 5, 7], verbose=False)
+        model_det.track(
+            f,
+            imgsz=640,
+            conf=0.4,
+            persist=True,
+            tracker=tracker_cfg,
+            classes=[0, 2, 3, 5, 7],
+            verbose=False,
+        )
         model_pose(f, imgsz=640, conf=0.4, verbose=False)
 
     res5 = run_benchmark_mode(
-        "Détection + Tracking + Pose (pire cas)",
-        worst_case_runner,
-        frames
+        "Détection + Tracking + Pose (pire cas)", worst_case_runner, frames
     )
     results.append(res5)
 
@@ -178,7 +218,9 @@ def main():
     sep = "|---|---|---|---|---|"
     lines = [header, sep]
     for r in results:
-        lines.append(f"| {r['mode']} | **{r['fps']}** | {r['ms_mean']} | {r['ms_p95']} | {r['ram_mb']} |")
+        lines.append(
+            f"| {r['mode']} | **{r['fps']}** | {r['ms_mean']} | {r['ms_p95']} | {r['ram_mb']} |"
+        )
 
     table_md = "\n".join(lines)
     print("\n=== RÉSULTATS DU BENCHMARK ===")
@@ -188,9 +230,13 @@ def main():
     worst_fps = res5["fps"]
     print("\n--- Décision ADR-001 (Placement de la Pose) ---")
     if worst_fps >= 3.0:
-        print(f"✅ Pire cas = {worst_fps} FPS (>= 3.0 FPS) : La pose reste sur le nœud Edge sur déclenchement.")
+        print(
+            f"✅ Pire cas = {worst_fps} FPS (>= 3.0 FPS) : La pose reste sur le nœud Edge sur déclenchement."
+        )
     else:
-        print(f"⚠️ Pire cas = {worst_fps} FPS (< 3.0 FPS) : Repli recommandé vers le Hub pour l'estimation de pose.")
+        print(
+            f"⚠️ Pire cas = {worst_fps} FPS (< 3.0 FPS) : Repli recommandé vers le Hub pour l'estimation de pose."
+        )
 
     return results
 

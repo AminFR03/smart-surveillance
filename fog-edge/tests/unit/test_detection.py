@@ -1,8 +1,8 @@
 """Unit tests for detection and pose domain objects."""
 
 import pytest
-from datetime import datetime, timezone
-from fog_edge.domain.detection import BBox, Frame, KeyPoint, Pose, Track
+
+from fog_edge.domain.detection import BBox, KeyPoint, Pose, Track
 
 
 def test_bbox_properties():
@@ -66,4 +66,3 @@ def test_pose_properties_and_accessors():
 def test_pose_must_have_17_keypoints():
     with pytest.raises(ValueError):
         Pose(keypoints=(KeyPoint(x=0, y=0, confidence=1.0),), track_id=1)
-

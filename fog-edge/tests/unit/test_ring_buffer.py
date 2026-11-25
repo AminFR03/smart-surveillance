@@ -1,6 +1,7 @@
 """Unit tests for compressed rolling ring buffer."""
 
 from datetime import datetime, timedelta, timezone
+
 from fog_edge.domain.ring_buffer import RingBuffer
 
 
@@ -28,10 +29,14 @@ def test_ring_buffer_get_frames_in_range():
     t0 = datetime(2026, 11, 20, 12, 0, 0, tzinfo=timezone.utc)
 
     for i in range(10):
-        rb.push(timestamp=t0 + timedelta(seconds=i), jpeg_bytes=b"sample", frame_index=i)
+        rb.push(
+            timestamp=t0 + timedelta(seconds=i), jpeg_bytes=b"sample", frame_index=i
+        )
 
     # Query from second 3 to 6
-    sub_frames = rb.get_frames_in_range(t0 + timedelta(seconds=3), t0 + timedelta(seconds=6))
+    sub_frames = rb.get_frames_in_range(
+        t0 + timedelta(seconds=3), t0 + timedelta(seconds=6)
+    )
     indices = [f.frame_index for f in sub_frames]
     assert indices == [3, 4, 5, 6]
 
@@ -41,7 +46,9 @@ def test_ring_buffer_last_n_seconds():
     t0 = datetime(2026, 11, 20, 12, 0, 0, tzinfo=timezone.utc)
 
     for i in range(10):
-        rb.push(timestamp=t0 + timedelta(seconds=i), jpeg_bytes=b"sample", frame_index=i)
+        rb.push(
+            timestamp=t0 + timedelta(seconds=i), jpeg_bytes=b"sample", frame_index=i
+        )
 
     # Last 3 seconds (indices 7, 8, 9)
     last_frames = rb.get_last_n_seconds(3.0)
@@ -54,4 +61,3 @@ def test_ring_buffer_size_bytes():
     rb.push(timestamp=t0, jpeg_bytes=b"12345", frame_index=0)
     rb.push(timestamp=t0 + timedelta(seconds=1), jpeg_bytes=b"12345", frame_index=1)
     assert rb.size_bytes == 10
-
