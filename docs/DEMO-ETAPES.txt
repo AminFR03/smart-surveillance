@@ -434,7 +434,36 @@ B) SUR 3 VRAIS PC (meme Wi-Fi ou meme switch)
   Moniteur (n'importe quel PC) :
     .\.venv\Scripts\python.exe simulation\mqtt_monitor.py --host 192.168.1.10
 
+C) OFFLOADING HORIZONTAL DE LA POSE (un noeud surcharge confie le calcul)
+
+  L'idee : la pose (YOLOv8n-pose, analyse des bras) est le calcul le plus lourd.
+  - Chaque noeud lance avec --pose ouvre aussi un "serveur de pose" et l'annonce
+    dans son heartbeat (pose_worker), avec son CPU.
+  - Si le CPU de MON noeud depasse 80 % et qu'un autre noeud est au moins
+    20 points plus bas, ma camera envoie l'image + les boites a ce noeud
+    (MQTT surveillance/parking-nord/<noeud>/pose-request) ; il calcule la pose
+    et repond. Le moins charge gagne.
+  - Pas de reponse en 1,5 s : la pose est calculee sur place (jamais perdue).
+  - Options du noeud : --offload-threshold 80, --no-offload, --simulate-cpu 95.
+  - Le code : fog-edge\src\fog_edge\domain\offload.py (la regle) et
+    fog-edge\src\fog_edge\adapters\pose_offload.py (client camera + serveur).
+
+  Sur 3 PC : dans demo\demo-pc1-3pc.bat, mettre SIMULATE_CPU=95 (PC1 "surcharge").
+  Sur UN seul PC : les noeuds partagent le meme processeur, il faut donc
+  simuler les DEUX charges (2 terminaux, dans C:\smart-surveillance\fog-edge) :
+    .\.venv\Scripts\python.exe simulation\node.py --node edge-3 --loop --pose --torch-threads 2 --simulate-cpu 20
+    .\.venv\Scripts\python.exe simulation\node.py --node edge-1 --loop --pose --torch-threads 2 --simulate-cpu 95
+
+  -> dans le terminal de edge-1 :
+       "[cam-01] OFFLOADING : edge-1 est charge (CPU 95 %), la pose part vers edge-3 (CPU 20 %)"
+  -> dans le terminal de edge-3 :
+       "[edge-3] pose calculee pour cam-01 (edge-1) - 50 au total"
+  -> dans le moniteur : "Offloading de la pose : edge-1 -> edge-3 (cam-01) N calculs en cours"
+  Mesure sur ce PC : plus de 50 poses calculees par edge-3 pour edge-1 en 15 s.
+
 LIMITES (a dire honnetement)
+  - Offloading : seule la pose est dechargee (pas YOLO ni le suivi) ; sur un seul
+    PC la charge est simulee (--simulate-cpu), sur 3 PC elle est reelle.
   - Apres une reprise sur un autre PC, l'image de la camera dans le dashboard
     reste "Hors ligne" (son adresse a change) ; les pistes et les ALERTES
     continuent, c'est ce qui compte.

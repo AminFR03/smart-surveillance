@@ -33,6 +33,7 @@ from fog_edge.domain.cluster import (
     PeerTable,
     desired_cameras,
 )
+from fog_edge.domain.offload import OFFLOAD_CPU_THRESHOLD
 from fog_edge.virtual_cameras import (
     CAMERAS,
     SimulationOptions,
@@ -158,6 +159,7 @@ class NodeAgent:
     )
     retry_after_s: float = 15.0  # une caméra qui plante n'est pas relancée en boucle
     cpu_percent: Callable[[], Optional[float]] = lambda: None
+    pose_worker: Callable[[], bool] = lambda: False  # sert la pose aux autres
     _started_at: Optional[float] = None
     _retry_at: dict[str, float] = field(default_factory=dict)
     _alive_before: set[str] = field(default_factory=set)
@@ -185,6 +187,7 @@ class NodeAgent:
             running=tuple(sorted(self.runner.running())) if online else (),
             capable=tuple(sorted(self.capable)),
             cpu_percent=self.cpu_percent() if online else None,
+            pose_worker=self.pose_worker() if online else False,
         )
 
     def tick(self, now: float) -> bool:
@@ -375,11 +378,33 @@ def parse_node_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=[],
         help="caméras que ce nœud peut reprendre si leur nœud tombe (il faut leur vidéo)",
     )
+    parser.add_argument(
+        "--no-offload",
+        action="store_true",
+        help="pas d'offloading de la pose (ni envoyer, ni calculer pour les autres)",
+    )
+    parser.add_argument(
+        "--offload-threshold",
+        type=float,
+        default=OFFLOAD_CPU_THRESHOLD,
+        help="CPU (%%) au-dessus duquel la pose part vers un nœud moins chargé",
+    )
+    parser.add_argument(
+        "--simulate-cpu",
+        type=float,
+        default=None,
+        help="démo : annoncer ce CPU (%%) au lieu du vrai, pour simuler un nœud surchargé",
+    )
     return parser.parse_args(argv)
 
 
 def build_agent(args: argparse.Namespace) -> tuple[NodeAgent, SimulationOptions]:
-    options = replace(options_from_args(args), node_id=args.node)
+    options = replace(
+        options_from_args(args),
+        node_id=args.node,
+        pose_offload=args.pose and not args.no_offload,
+        offload_cpu_threshold=args.offload_threshold,
+    )
     primaries = frozenset(c for c, node in PRIMARY_OF.items() if node == args.node)
     backups = set()
     for camera_id in args.backup:
@@ -401,7 +426,11 @@ def build_agent(args: argparse.Namespace) -> tuple[NodeAgent, SimulationOptions]
         primaries=primaries,
         backups=frozenset(backups),
         runner=ProcessCameraRunner(options),
-        cpu_percent=_cpu_percent,
+        cpu_percent=(
+            _cpu_percent
+            if args.simulate_cpu is None
+            else (lambda: float(args.simulate_cpu))
+        ),
     )
     return agent, options
 
@@ -434,7 +463,47 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         agent.node_id,
         lambda payload: agent.on_heartbeat(payload, time.monotonic()),
     )
+    server = start_pose_server(options) if options.pose_offload else None
+    if server is not None:
+        agent.pose_worker = server.ready.is_set
+    if args.simulate_cpu is not None:
+        logger.warning(
+            "[%s] DÉMO : CPU annoncé = %.0f %% (simulé)",
+            agent.node_id,
+            args.simulate_cpu,
+        )
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    return run_node(agent, link, stop)
+    try:
+        return run_node(agent, link, stop)
+    finally:
+        if server is not None:
+            server.stop()
+
+
+def start_pose_server(options: SimulationOptions) -> Any:
+    """Serveur de pose du nœud : calcule la pose pour les caméras des nœuds surchargés."""
+    from fog_edge.adapters.pose_offload import PoseOffloadServer
+
+    def make_estimator() -> Any:
+        from fog_edge.adapters.yolo_pose import YoloPoseEstimator
+        from fog_edge.virtual_cameras import FOG_EDGE_DIR, _limit_torch_threads
+
+        _limit_torch_threads(options.torch_threads or 2)
+        estimator = YoloPoseEstimator(
+            model_path=str(FOG_EDGE_DIR / "models" / "yolov8n-pose.pt"),
+            confidence=options.confidence,
+        )
+        estimator.warmup()
+        return estimator
+
+    server = PoseOffloadServer(
+        options.mqtt_host,
+        options.mqtt_port,
+        options.site,
+        options.node_id or "edge-?",
+        make_estimator,
+    )
+    server.start()
+    return server
