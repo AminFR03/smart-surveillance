@@ -3,7 +3,8 @@
     python simulation/mqtt_monitor.py
 
 Écoute surveillance/{site}/# et affiche chaque seconde, par caméra : état (online/offline),
-messages par seconde, personnes et véhicules vus, numéros de piste, et les derniers
+nœud qui la fait tourner, messages par seconde, personnes et véhicules vus, numéros de piste ;
+les nœuds fog-edge (heartbeat : en ligne / hors ligne, CPU, caméras) ; et les derniers
 candidats (fast_arms, person_down...) envoyés au hub.
 """
 
@@ -18,6 +19,8 @@ from typing import Any, Optional
 
 VEHICLES = {"car", "truck", "bus", "motorcycle"}
 RATE_WINDOW_S = 3.0
+NODE_TIMEOUT_S = 10.0  # même délai que les nœuds (fog_edge.domain.cluster)
+PRIMARY_OF = {"cam-01": "edge-1", "cam-02": "edge-2", "cam-03": "edge-3"}
 
 GREEN, RED, YELLOW, BOLD, DIM, RESET = (
     "\033[32m",
@@ -46,6 +49,18 @@ class CameraView:
 
 
 @dataclass
+class NodeView:
+    node_id: str
+    online: bool
+    running: tuple[str, ...]
+    cpu_percent: Optional[float]
+    seen_at: float
+
+    def alive(self, now: float) -> bool:
+        return self.online and now - self.seen_at <= NODE_TIMEOUT_S
+
+
+@dataclass
 class Candidate:
     at: str
     camera_id: str
@@ -58,6 +73,7 @@ class MonitorState:
 
     def __init__(self, max_candidates: int = 6) -> None:
         self.cameras: dict[str, CameraView] = {}
+        self.nodes: dict[str, NodeView] = {}
         self.candidates: deque[Candidate] = deque(maxlen=max_candidates)
         self.alerts = 0
         self._lock = threading.Lock()
@@ -79,6 +95,8 @@ class MonitorState:
                 self._on_tracks(source, data, now)
             elif kind == "status":
                 self._on_status(data)
+            elif kind == "heartbeat" and isinstance(data, dict):
+                self._on_heartbeat(source, data, now)
             elif kind == "candidates" and isinstance(data, dict):
                 self.candidates.appendleft(
                     Candidate(
@@ -106,7 +124,9 @@ class MonitorState:
             + ("" if t.get("label") == "person" else f"({t.get('label')})")
             for t in tracks
         ]
-        camera.online = True if camera.online is None else camera.online
+        camera.online = (
+            True  # des pistes arrivent : elle tourne (sur ce nœud ou un autre)
+        )
         camera.arrivals.append(now)
         camera.total += 1
 
@@ -118,6 +138,31 @@ class MonitorState:
         if camera_id:
             self._camera(str(camera_id)).online = state == "online"
 
+    def _on_heartbeat(self, source: str, data: dict[str, Any], now: float) -> None:
+        cpu = data.get("cpu_percent")
+        node_id = str(data.get("node_id", source))
+        self.nodes[node_id] = NodeView(
+            node_id=node_id,
+            online=bool(data.get("online", True)),
+            running=tuple(str(c) for c in data.get("running") or ()),
+            cpu_percent=float(cpu) if isinstance(cpu, (int, float)) else None,
+            seen_at=now,
+        )
+
+    def node_of(self, camera_id: str, now: float) -> str:
+        """Nœud vivant qui fait tourner la caméra, avec « (reprise) » si ce n'est pas le sien."""
+        runners = sorted(
+            n.node_id
+            for n in self.nodes.values()
+            if n.alive(now) and camera_id in n.running
+        )
+        if not runners:
+            return "—"
+        label = ",".join(runners)
+        if PRIMARY_OF.get(camera_id) not in runners:
+            label += " (reprise)"
+        return label
+
     def render(self, broker: str, site: str, now: Optional[float] = None) -> str:
         now = time.monotonic() if now is None else now
         with self._lock:
@@ -125,8 +170,8 @@ class MonitorState:
                 f"{BOLD}MQTT en direct{RESET} — surveillance/{site}/#   "
                 f"{DIM}(broker {broker}){RESET}   {datetime.now():%H:%M:%S}",
                 "",
-                f"{BOLD}{'Caméra':8} {'État':10} {'Msg/s':>6} {'Personnes':>10} "
-                f"{'Véhicules':>10}  Pistes suivies{RESET}",
+                f"{BOLD}{'Caméra':8} {'État':10} {'Nœud':17} {'Msg/s':>6} "
+                f"{'Personnes':>10} {'Véhicules':>10}  Pistes suivies{RESET}",
             ]
             if not self.cameras:
                 lines.append(f"{DIM}  en attente des caméras…{RESET}")
@@ -140,10 +185,28 @@ class MonitorState:
                 else:
                     state = f"{GREEN}● online{RESET}  "
                 ids = " ".join(camera.track_ids[:8]) or "—"
+                node = self.node_of(camera_id, now)
+                node_cell = f"{node:17}"
+                if "reprise" in node:
+                    node_cell = f"{YELLOW}{node_cell}{RESET}"
                 lines.append(
-                    f"{camera_id:8} {state} {rate:6.1f} {camera.persons:10d} "
-                    f"{camera.vehicles:10d}  {ids}"
+                    f"{camera_id:8} {state} {node_cell} {rate:6.1f} "
+                    f"{camera.persons:10d} {camera.vehicles:10d}  {ids}"
                 )
+            if self.nodes:
+                lines += [
+                    "",
+                    f"{BOLD}Nœuds fog-edge{RESET} (heartbeat toutes les 2 s) :",
+                ]
+            for node_id in sorted(self.nodes):
+                node = self.nodes[node_id]
+                if node.alive(now):
+                    state = f"{GREEN}● en ligne{RESET}  "
+                else:
+                    state = f"{RED}○ hors ligne{RESET}"
+                cpu = "—" if node.cpu_percent is None else f"{node.cpu_percent:.0f} %"
+                cams = ", ".join(node.running) if node.alive(now) else "—"
+                lines.append(f"  {node_id:8} {state}  CPU {cpu:>5}   caméras : {cams}")
             lines += ["", f"{BOLD}Derniers candidats envoyés au hub{RESET} (QoS 1) :"]
             if not self.candidates:
                 lines.append(f"{DIM}  aucun (normal sans --pose){RESET}")

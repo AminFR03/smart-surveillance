@@ -92,6 +92,12 @@ def detection(camera: str = "cam-01", t: float = 0.0, **overrides: Any) -> Detec
     return Detection(**(values | overrides))
 
 
+def intrusion(camera: str, t: float, zone: str) -> Detection:
+    return detection(
+        camera, t, event_type="intrusion", reasons=("restricted_zone",), zone=zone
+    )
+
+
 def tracks_message(
     camera: str, t: float, *tracks: tuple[int, str, list[float]]
 ) -> dict[str, Any]:
@@ -146,6 +152,47 @@ class TestDispatcher:
         alert = d.handle(detection("cam-02", 15))
 
         assert alert is not None and alert["cameras"] == ["cam-02"]
+
+    def test_intrusions_in_two_different_zones_are_two_alerts(self) -> None:
+        # le cas de la capture : une personne dans la zone de cam-01, une autre dans celle de cam-02
+        d = dispatcher()
+        d.handle(intrusion("cam-01", 0, "zone-interdite-cam-01"))
+
+        alert = d.handle(intrusion("cam-02", 4, "zone-interdite-cam-02"))
+
+        assert alert is not None
+        assert alert["cameras"] == ["cam-02"]
+        assert "multi_camera" not in alert["reasons"]
+        assert (alert["score"], alert["zone"]) == (30, "zone-interdite-cam-02")
+
+    def test_the_same_zone_seen_by_two_cameras_is_one_incident(self) -> None:
+        d = dispatcher()
+        d.handle(intrusion("cam-01", 0, "entree-parking"))
+
+        alert = d.handle(intrusion("cam-02", 4, "entree-parking"))
+
+        assert alert is not None and alert["cameras"] == ["cam-01", "cam-02"]
+        assert "multi_camera" in alert["reasons"]
+
+    def test_loitering_on_two_cameras_is_never_merged(self) -> None:
+        d = dispatcher()
+        rodeur = {"event_type": "loitering", "reasons": ("loitering_near_car",)}
+        d.handle(detection("cam-01", 0, **rodeur))
+
+        alert = d.handle(detection("cam-02", 3, **rodeur))
+
+        assert alert is not None and alert["cameras"] == ["cam-02"]
+
+    def test_the_camera_that_saw_it_gives_the_first_image(self) -> None:
+        snapshots = FakeSnapshots()
+        d = dispatcher(keyframes=snapshots)
+        d.handle(detection("cam-02", 0))
+
+        d.handle(detection("cam-01", 2, reasons=("fight", "person_down")))
+
+        assert snapshots.asked[-1] == ["cam-01", "cam-02"]
+        d.handle(detection("cam-03", 3, reasons=("fight", "person_down")))
+        assert snapshots.asked[-1][0] == "cam-03"
 
     def test_the_same_alert_is_not_repeated_during_the_cooldown(self) -> None:
         d = dispatcher(cooldown_s=30)

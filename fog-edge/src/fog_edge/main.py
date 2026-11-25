@@ -21,11 +21,7 @@ from fog_edge.adapters.ffmpeg_clip_exporter import FfmpegClipExporter
 from fog_edge.adapters.local_alarm import create_alarm
 from fog_edge.adapters.mjpeg_stream import MjpegStream
 from fog_edge.adapters.mqtt_publisher import MqttPublisher
-from fog_edge.adapters.opencv_display import (
-    MultiDisplay,
-    OpenCVDisplay,
-    load_restricted_polygons,
-)
+from fog_edge.adapters.opencv_display import MultiDisplay, OpenCVDisplay
 from fog_edge.adapters.opencv_source import OpenCVSource, VideoSourceError
 from fog_edge.adapters.sqlite_buffer import SqliteOutbox
 from fog_edge.application.export_clip import ExportClipUseCase
@@ -372,9 +368,7 @@ def run_camera(
         return EXIT_STARTUP_ERROR
     return run_pipeline(
         pipeline,
-        display=_build_display(
-            config.camera_id, display, stream_port, stream_host, config.zones_file
-        ),
+        display=_build_display(config.camera_id, display, stream_port, stream_host),
         start_barrier=start_barrier,
         stop_event=stop_event,
     )
@@ -385,17 +379,14 @@ def _build_display(
     window: bool,
     stream_port: Optional[int],
     stream_host: str,
-    zones_file: Optional[str] = None,
 ) -> Optional[FrameDisplay]:
-    zones = load_restricted_polygons(zones_file)  # dessinées en rouge sur l'image
+    # Les zones interdites ne sont pas dessinées sur l'image : le hub les applique quand même.
     displays: list[FrameDisplay] = []
     if window:
-        displays.append(OpenCVDisplay(camera_id, zones))
+        displays.append(OpenCVDisplay(camera_id))
     if stream_port is not None:
         try:
-            displays.append(
-                MjpegStream(camera_id, stream_port, host=stream_host, zones=zones)
-            )
+            displays.append(MjpegStream(camera_id, stream_port, host=stream_host))
         except OSError as exc:  # port déjà pris : la caméra continue sans flux
             logger.warning(
                 "[%s] Flux vidéo impossible sur le port %s (%s)",
