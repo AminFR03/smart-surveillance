@@ -3,8 +3,9 @@
 import json
 import os
 import tempfile
+
 import pytest
-from datetime import datetime, timezone
+
 from fog_edge.adapters.mqtt_publisher import MqttPublisher
 from fog_edge.adapters.sqlite_buffer import SqliteOutbox
 from fog_edge.domain.candidate_event import CandidateEvent
@@ -75,9 +76,11 @@ def test_mqtt_publisher_with_testcontainers():
             )
             pub.connect()
             import time
+
             time.sleep(1.0)
             assert pub.is_connected is True
             pub.disconnect()
     except Exception as e:
-        pytest.skip(f"Docker/testcontainers not running or unsupported in environment: {e}")
-
+        pytest.skip(
+            f"Docker/testcontainers not running or unsupported in environment: {e}"
+        )

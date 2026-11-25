@@ -2,19 +2,9 @@
 
 from datetime import datetime, timezone
 from typing import Any, Iterator, Optional, Sequence
+
 from fog_edge.domain.candidate_event import CandidateEvent
-from fog_edge.domain.detection import BBox, Frame, KeyPoint, Pose, Track
-from fog_edge.domain.ports import (
-    CandidatePublisher,
-    ClipExporter,
-    LocalAlarm,
-    MetricsCollector,
-    OutboxStorage,
-    PoseEstimator,
-    Tracker,
-    TrackPublisher,
-    VideoSource,
-)
+from fog_edge.domain.detection import Frame, KeyPoint, Pose, Track
 
 
 class FakeVideoSource:
@@ -50,10 +40,16 @@ class FakeTracker:
         return res
 
 
-def create_dummy_pose(track_id: int, shoulder_y: float = 100.0, hip_y: float = 200.0) -> Pose:
+def create_dummy_pose(
+    track_id: int, shoulder_y: float = 100.0, hip_y: float = 200.0
+) -> Pose:
     """Helper creating a valid 17-keypoint synthetic pose."""
     kps = tuple(
-        KeyPoint(x=150.0 + i, y=shoulder_y if i in (5, 6) else (hip_y if i in (11, 12) else 150.0), confidence=0.9)
+        KeyPoint(
+            x=150.0 + i,
+            y=shoulder_y if i in (5, 6) else (hip_y if i in (11, 12) else 150.0),
+            confidence=0.9,
+        )
         for i in range(17)
     )
     return Pose(keypoints=kps, track_id=track_id)
@@ -86,15 +82,17 @@ class InMemoryTrackPublisher:
         camera_id: str,
         frame_ts: datetime,
         tracks: Sequence[Track],
-        lost_ids_hint: Optional[list[int]] = None
+        lost_ids_hint: Optional[list[int]] = None,
     ) -> None:
-        self.published.append({
-            "schema_version": 1,
-            "camera_id": camera_id,
-            "frame_ts": frame_ts.isoformat(),
-            "tracks": [t.to_dict() for t in tracks],
-            "lost_ids_hint": lost_ids_hint or [],
-        })
+        self.published.append(
+            {
+                "schema_version": 1,
+                "camera_id": camera_id,
+                "frame_ts": frame_ts.isoformat(),
+                "tracks": [t.to_dict() for t in tracks],
+                "lost_ids_hint": lost_ids_hint or [],
+            }
+        )
 
 
 class InMemoryCandidatePublisher:
@@ -174,12 +172,14 @@ class InMemoryOutbox:
     def save(self, topic: str, payload: dict[str, Any], qos: int = 1) -> int:
         mid = self._next_id
         self._next_id += 1
-        self.messages.append({
-            "id": mid,
-            "topic": topic,
-            "payload": payload,
-            "sent": False,
-        })
+        self.messages.append(
+            {
+                "id": mid,
+                "topic": topic,
+                "payload": payload,
+                "sent": False,
+            }
+        )
         return mid
 
     def get_pending(self, limit: int = 100) -> list[Any]:
@@ -188,6 +188,7 @@ class InMemoryOutbox:
                 self.id = item["id"]
                 self.topic = item["topic"]
                 self.payload = item["payload"]
+
         return [PendingItem(m) for m in self.messages if not m["sent"]][:limit]
 
     def mark_sent(self, message_id: int) -> None:
@@ -197,4 +198,3 @@ class InMemoryOutbox:
 
     def count_pending(self) -> int:
         return sum(1 for m in self.messages if not m["sent"])
-

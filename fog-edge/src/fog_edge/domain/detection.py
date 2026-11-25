@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 Label = Literal["person", "car", "truck", "motorcycle", "bus"]
 
@@ -10,6 +10,7 @@ Label = Literal["person", "car", "truck", "motorcycle", "bus"]
 @dataclass(frozen=True)
 class BBox:
     """Bounding box in normalized or pixel image coordinates [x1, y1, x2, y2]."""
+
     x1: float
     y1: float
     x2: float
@@ -17,7 +18,9 @@ class BBox:
 
     def __post_init__(self) -> None:
         if self.x2 < self.x1 or self.y2 < self.y1:
-            raise ValueError(f"Invalid BBox dimensions: ({self.x1}, {self.y1}) to ({self.x2}, {self.y2})")
+            raise ValueError(
+                f"Invalid BBox dimensions: ({self.x1}, {self.y1}) to ({self.x2}, {self.y2})"
+            )
 
     @property
     def width(self) -> float:
@@ -69,6 +72,7 @@ class BBox:
 @dataclass(frozen=True)
 class Track:
     """Tracked object instance across time with persistent track_id."""
+
     track_id: int
     label: Label
     bbox: BBox
@@ -86,6 +90,7 @@ class Track:
 @dataclass
 class Frame:
     """Video frame holding raw pixels (typically numpy ndarray) and UTC capture timestamp."""
+
     image: Any
     timestamp: datetime
     frame_index: int = 0
@@ -94,6 +99,7 @@ class Frame:
 @dataclass(frozen=True)
 class KeyPoint:
     """Single body joint estimation in image space."""
+
     x: float
     y: float
     confidence: float
@@ -124,12 +130,15 @@ COCO_KEYPOINTS = {
 @dataclass(frozen=True)
 class Pose:
     """17 COCO keypoints for a tracked person."""
+
     keypoints: tuple[KeyPoint, ...]
     track_id: int
 
     def __post_init__(self) -> None:
         if len(self.keypoints) != 17:
-            raise ValueError(f"Pose must contain exactly 17 keypoints, got {len(self.keypoints)}")
+            raise ValueError(
+                f"Pose must contain exactly 17 keypoints, got {len(self.keypoints)}"
+            )
 
     def get_keypoint(self, index: int) -> KeyPoint:
         return self.keypoints[index]
@@ -206,4 +215,5 @@ class Pose:
         sx, sy = self.mid_shoulders
         hx, hy = self.mid_hips
         import math
+
         return math.sqrt((sx - hx) ** 2 + (sy - hy) ** 2)

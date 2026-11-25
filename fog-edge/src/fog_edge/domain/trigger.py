@@ -1,8 +1,9 @@
 """Pose estimation trigger logic with hysteresis and cooldown (pure Python)."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Sequence
+
 from fog_edge.domain.detection import Track
 from fog_edge.domain.proximity import center_speed, distance_ratio, is_vehicle_moving
 
@@ -10,6 +11,7 @@ from fog_edge.domain.proximity import center_speed, distance_ratio, is_vehicle_m
 @dataclass
 class TriggerSession:
     """Ongoing active pose observation window for a pair of tracks."""
+
     pair_key: tuple[int, int]
     start_time: datetime
     track_ids: list[int]
@@ -19,11 +21,11 @@ class TriggerSession:
 
 class PoseTrigger:
     """Manages conditional execution of pose estimation to conserve CPU.
-    
+
     The pose model only executes when:
     1. Two persons are in close proximity (distance_ratio < distance_threshold), OR
     2. A person is close to a moving vehicle.
-    
+
     Hysteresis:
     - Once triggered, the window remains active for pose_window_s seconds.
     - After completion, a cooldown_s period prevents duplicate triggers on the same pair.
@@ -64,7 +66,6 @@ class PoseTrigger:
                 completed_sessions.append(session)
                 expired_keys.append(pair_key)
                 # Set cooldown
-                import datetime as dt_module
                 self.cooldown_until[pair_key] = now
 
         for k in expired_keys:
@@ -72,13 +73,18 @@ class PoseTrigger:
 
         # 2. Check for new trigger conditions among current tracks
         persons = [t for t in tracks if t.label == "person"]
-        vehicles = [t for t in tracks if t.label in ("car", "truck", "motorcycle", "bus")]
+        vehicles = [
+            t for t in tracks if t.label in ("car", "truck", "motorcycle", "bus")
+        ]
 
         # 2a. Person-Person proximity
         for i in range(len(persons)):
             for j in range(i + 1, len(persons)):
                 p1, p2 = persons[i], persons[j]
-                pair_key = (min(p1.track_id, p2.track_id), max(p1.track_id, p2.track_id))
+                pair_key = (
+                    min(p1.track_id, p2.track_id),
+                    max(p1.track_id, p2.track_id),
+                )
 
                 dist = distance_ratio(p1, p2)
                 if dist < self.distance_threshold:
@@ -138,4 +144,3 @@ class PoseTrigger:
             if elapsed < self.cooldown_s:
                 return False  # Still in cooling off period
         return True
-

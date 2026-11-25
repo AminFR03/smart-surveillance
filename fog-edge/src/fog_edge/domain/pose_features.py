@@ -2,17 +2,19 @@
 
 import math
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
+
 from fog_edge.domain.detection import BBox, Pose, Track
 
 
 @dataclass
 class PoseFeatures:
     """Aggregated raw features extracted over a trigger observation window."""
+
     min_distance_ratio: float = 999.0
-    wrist_speed_max: float = 0.0          # in torso-lengths / second
+    wrist_speed_max: float = 0.0  # in torso-lengths / second
     duration_s: float = 0.0
     aspect_ratio_change: float = 0.0
     is_person_down: bool = False
@@ -63,7 +65,7 @@ def evaluate_person_down(
     bbox_history: deque[tuple[datetime, BBox]],
     pose_history: deque[tuple[datetime, Pose]],
     now: datetime,
-    window_s: float = 2.0
+    window_s: float = 2.0,
 ) -> bool:
     """Evaluates whether a tracked person has fallen down.
 
@@ -119,7 +121,7 @@ class PoseFeatureTracker:
         track_id: int,
         bbox: BBox,
         timestamp: datetime,
-        pose: Optional[Pose] = None
+        pose: Optional[Pose] = None,
     ) -> None:
         if track_id not in self.history:
             self.history[track_id] = deque()
@@ -132,11 +134,7 @@ class PoseFeatureTracker:
             q.popleft()
 
     def compute_features_for_pair(
-        self,
-        track_a: Track,
-        track_b: Track,
-        now: datetime,
-        dist_ratio: float
+        self, track_a: Track, track_b: Track, now: datetime, dist_ratio: float
     ) -> PoseFeatures:
         """Computes combined behavioral features for two interacting tracks."""
         q_a = self.history.get(track_a.track_id, deque())
@@ -146,18 +144,20 @@ class PoseFeatureTracker:
         # Calculate wrist speed across history for track a
         poses_a = [obs for obs in q_a if obs.pose is not None]
         for i in range(1, len(poses_a)):
-            dt = (poses_a[i].timestamp - poses_a[i-1].timestamp).total_seconds()
-            if dt > 0 and poses_a[i].pose and poses_a[i-1].pose:
-                spd = compute_wrist_speed(poses_a[i-1].pose, poses_a[i].pose, dt)
+            dt = (poses_a[i].timestamp - poses_a[i - 1].timestamp).total_seconds()
+            prev_pose, cur_pose = poses_a[i - 1].pose, poses_a[i].pose
+            if dt > 0 and prev_pose is not None and cur_pose is not None:
+                spd = compute_wrist_speed(prev_pose, cur_pose, dt)
                 if spd > max_wrist_speed:
                     max_wrist_speed = spd
 
         # Calculate wrist speed across history for track b
         poses_b = [obs for obs in q_b if obs.pose is not None]
         for i in range(1, len(poses_b)):
-            dt = (poses_b[i].timestamp - poses_b[i-1].timestamp).total_seconds()
-            if dt > 0 and poses_b[i].pose and poses_b[i-1].pose:
-                spd = compute_wrist_speed(poses_b[i-1].pose, poses_b[i].pose, dt)
+            dt = (poses_b[i].timestamp - poses_b[i - 1].timestamp).total_seconds()
+            prev_pose, cur_pose = poses_b[i - 1].pose, poses_b[i].pose
+            if dt > 0 and prev_pose is not None and cur_pose is not None:
+                spd = compute_wrist_speed(prev_pose, cur_pose, dt)
                 if spd > max_wrist_speed:
                     max_wrist_speed = spd
 
@@ -165,16 +165,24 @@ class PoseFeatureTracker:
         person_down_a = False
         if q_a:
             b_hist = deque((obs.timestamp, obs.bbox) for obs in q_a)
-            p_hist = deque((obs.timestamp, obs.pose) for obs in q_a if obs.pose is not None)
+            p_hist = deque(
+                (obs.timestamp, obs.pose) for obs in q_a if obs.pose is not None
+            )
             latest_pose = q_a[-1].pose
-            person_down_a = evaluate_person_down(latest_pose, track_a.bbox, b_hist, p_hist, now)
+            person_down_a = evaluate_person_down(
+                latest_pose, track_a.bbox, b_hist, p_hist, now
+            )
 
         person_down_b = False
         if q_b:
             b_hist = deque((obs.timestamp, obs.bbox) for obs in q_b)
-            p_hist = deque((obs.timestamp, obs.pose) for obs in q_b if obs.pose is not None)
+            p_hist = deque(
+                (obs.timestamp, obs.pose) for obs in q_b if obs.pose is not None
+            )
             latest_pose = q_b[-1].pose
-            person_down_b = evaluate_person_down(latest_pose, track_b.bbox, b_hist, p_hist, now)
+            person_down_b = evaluate_person_down(
+                latest_pose, track_b.bbox, b_hist, p_hist, now
+            )
 
         # Aspect ratio change
         initial_ar = q_a[0].bbox.aspect_ratio if q_a else track_a.bbox.aspect_ratio
@@ -197,4 +205,3 @@ class PoseFeatureTracker:
         to_del = [tid for tid in self.history if tid not in active_track_ids]
         for tid in to_del:
             del self.history[tid]
-

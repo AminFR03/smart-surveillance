@@ -1,4 +1,5 @@
 """Tests d'intégration placeholder (nécessitent Docker / Testcontainers)."""
+
 import pytest
 
 
@@ -6,4 +7,3 @@ import pytest
 def test_placeholder():
     """Placeholder — les tests d'intégration seront ajoutés en semaine 5."""
     pass
-

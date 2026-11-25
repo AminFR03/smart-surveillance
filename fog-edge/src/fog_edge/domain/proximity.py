@@ -1,7 +1,7 @@
 """Proximity and velocity calculations between tracked entities (pure Python)."""
 
 import math
-from typing import Optional
+
 from fog_edge.domain.detection import BBox, Track
 
 
@@ -82,4 +82,3 @@ def are_tracks_co_moving(
         angle_diff = 2 * math.pi - angle_diff
 
     return angle_diff <= angle_tolerance_rad
-

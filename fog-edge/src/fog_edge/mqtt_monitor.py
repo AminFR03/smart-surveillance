@@ -199,13 +199,13 @@ class MonitorState:
                     f"{BOLD}Nœuds fog-edge{RESET} (heartbeat toutes les 2 s) :",
                 ]
             for node_id in sorted(self.nodes):
-                node = self.nodes[node_id]
-                if node.alive(now):
+                peer = self.nodes[node_id]
+                if peer.alive(now):
                     state = f"{GREEN}● en ligne{RESET}  "
                 else:
                     state = f"{RED}○ hors ligne{RESET}"
-                cpu = "—" if node.cpu_percent is None else f"{node.cpu_percent:.0f} %"
-                cams = ", ".join(node.running) if node.alive(now) else "—"
+                cpu = "—" if peer.cpu_percent is None else f"{peer.cpu_percent:.0f} %"
+                cams = ", ".join(peer.running) if peer.alive(now) else "—"
                 lines.append(f"  {node_id:8} {state}  CPU {cpu:>5}   caméras : {cams}")
             lines += ["", f"{BOLD}Derniers candidats envoyés au hub{RESET} (QoS 1) :"]
             if not self.candidates:

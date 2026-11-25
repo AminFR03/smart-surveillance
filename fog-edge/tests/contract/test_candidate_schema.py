@@ -2,10 +2,13 @@
 
 import json
 from pathlib import Path
+
 import jsonschema
 import pytest
 
-SCHEMA_PATH = Path(__file__).resolve().parents[3] / "contracts" / "candidate-event.schema.json"
+SCHEMA_PATH = (
+    Path(__file__).resolve().parents[3] / "contracts" / "candidate-event.schema.json"
+)
 
 
 @pytest.fixture
@@ -65,4 +68,3 @@ def test_invalid_candidate_empty_track_ids(candidate_schema):
     }
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(instance=invalid_message, schema=candidate_schema)
-

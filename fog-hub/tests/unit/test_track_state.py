@@ -1,6 +1,7 @@
 """Tests unitaires pour le TrackHistory et la détection de rôdeur."""
 
 from datetime import datetime, timedelta, timezone
+
 from fog_hub.domain.track_state import TrackHistory, TrackSnapshot
 
 
@@ -11,10 +12,16 @@ def _make_snapshot(
     bbox: list[float],
     offset_s: float = 0.0,
 ) -> TrackSnapshot:
-    t = datetime(2026, 11, 20, 12, 0, 0, tzinfo=timezone.utc) + timedelta(seconds=offset_s)
+    t = datetime(2026, 11, 20, 12, 0, 0, tzinfo=timezone.utc) + timedelta(
+        seconds=offset_s
+    )
     return TrackSnapshot(
-        track_id=track_id, label=label, bbox=bbox,
-        confidence=0.9, camera_id=camera_id, captured_at=t,
+        track_id=track_id,
+        label=label,
+        bbox=bbox,
+        confidence=0.9,
+        camera_id=camera_id,
+        captured_at=t,
     )
 
 
@@ -38,4 +45,3 @@ def test_track_history_latest():
     history.add(s1)
     history.add(s2)
     assert history.latest == s2
-

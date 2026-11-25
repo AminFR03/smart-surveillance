@@ -16,7 +16,9 @@ from pathlib import Path
 try:
     import cv2
 except ImportError:
-    print("Erreur : OpenCV n'est pas installé. Lancez 'pip install opencv-python-headless' ou 'opencv-python'.")
+    print(
+        "Erreur : OpenCV n'est pas installé. Lancez 'pip install opencv-python-headless' ou 'opencv-python'."
+    )
     sys.exit(1)
 
 
@@ -25,7 +27,7 @@ def replay_video(
     target_fps: float = 5.0,
     loop: bool = True,
     display: bool = False,
-    max_frames: int = 0
+    max_frames: int = 0,
 ) -> None:
     if not Path(video_path).is_file():
         print(f"Fichier vidéo introuvable : {video_path}")
@@ -36,7 +38,9 @@ def replay_video(
     total_frames = 0
 
     print(f"Démarrage de la relecture de : {video_path}")
-    print(f"FPS cible : {target_fps} (intervalle : {frame_interval:.3f} s), Boucle : {loop}")
+    print(
+        f"FPS cible : {target_fps} (intervalle : {frame_interval:.3f} s), Boucle : {loop}"
+    )
 
     try:
         while True:
@@ -59,10 +63,20 @@ def replay_video(
 
                 # Display if requested
                 if display:
-                    info_text = f"Iter: {iteration} | Frame: {frame_idx} | FPS: {target_fps}"
-                    cv2.putText(frame, info_text, (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+                    info_text = (
+                        f"Iter: {iteration} | Frame: {frame_idx} | FPS: {target_fps}"
+                    )
+                    cv2.putText(
+                        frame,
+                        info_text,
+                        (20, 40),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        1,
+                        (0, 255, 0),
+                        2,
+                    )
                     cv2.imshow("Camera Replay Simulator", frame)
-                    if cv2.waitKey(1) & 0xFF == ord('q'):
+                    if cv2.waitKey(1) & 0xFF == ord("q"):
                         print("Arrêt demandé par l'utilisateur.")
                         cap.release()
                         if display:
@@ -94,12 +108,24 @@ def replay_video(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Rejoue une vidéo pour simuler une caméra de parking")
-    parser.add_argument("--video", type=str, required=True, help="Chemin vers le fichier vidéo MP4/AVI")
-    parser.add_argument("--fps", type=float, default=5.0, help="Cadence de diffusion (défaut: 5.0 FPS)")
-    parser.add_argument("--no-loop", action="store_true", help="Ne pas boucler indéfiniment")
-    parser.add_argument("--display", action="store_true", help="Afficher la fenêtre OpenCV")
-    parser.add_argument("--max-frames", type=int, default=0, help="Arrêt après N images (0 = infini)")
+    parser = argparse.ArgumentParser(
+        description="Rejoue une vidéo pour simuler une caméra de parking"
+    )
+    parser.add_argument(
+        "--video", type=str, required=True, help="Chemin vers le fichier vidéo MP4/AVI"
+    )
+    parser.add_argument(
+        "--fps", type=float, default=5.0, help="Cadence de diffusion (défaut: 5.0 FPS)"
+    )
+    parser.add_argument(
+        "--no-loop", action="store_true", help="Ne pas boucler indéfiniment"
+    )
+    parser.add_argument(
+        "--display", action="store_true", help="Afficher la fenêtre OpenCV"
+    )
+    parser.add_argument(
+        "--max-frames", type=int, default=0, help="Arrêt après N images (0 = infini)"
+    )
     args = parser.parse_args()
 
     replay_video(
@@ -107,7 +133,7 @@ def main():
         target_fps=args.fps,
         loop=not args.no_loop,
         display=args.display,
-        max_frames=args.max_frames
+        max_frames=args.max_frames,
     )
 
 

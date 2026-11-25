@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from fog_hub.application.flush_outbox import flush_outbox
-from fog_hub.adapters.sqlite_outbox import OutboxMessage
 
 
 @dataclass
@@ -68,4 +67,3 @@ def test_flush_does_nothing_when_disconnected():
     sent = flush_outbox(publisher, outbox)  # type: ignore[arg-type]
     assert sent == 0
     assert outbox.count_pending() == 1
-

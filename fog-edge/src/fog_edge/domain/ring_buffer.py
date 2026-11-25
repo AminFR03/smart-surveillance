@@ -2,13 +2,14 @@
 
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 
 @dataclass(frozen=True)
 class BufferedFrame:
     """Compressed video frame kept in the rolling circular buffer."""
+
     timestamp: datetime
     jpeg_bytes: bytes
     frame_index: int
@@ -20,7 +21,7 @@ class BufferedFrame:
 
 class RingBuffer:
     """Rolling in-memory buffer storing compressed JPEG frames for event replay and clip export.
-    
+
     Memory usage is strictly bounded by storing compressed JPEGs rather than raw RGB arrays
     (typically ~40-60 KB per frame instead of ~6 MB uncompressed at 1080p).
     """
@@ -30,12 +31,12 @@ class RingBuffer:
         self.max_frames = max_frames
         self._buffer: deque[BufferedFrame] = deque()
 
-    def push(self, timestamp: datetime, jpeg_bytes: bytes, frame_index: int = 0) -> None:
+    def push(
+        self, timestamp: datetime, jpeg_bytes: bytes, frame_index: int = 0
+    ) -> None:
         """Pushes a new compressed frame and purges expired frames."""
         frame = BufferedFrame(
-            timestamp=timestamp,
-            jpeg_bytes=jpeg_bytes,
-            frame_index=frame_index
+            timestamp=timestamp, jpeg_bytes=jpeg_bytes, frame_index=frame_index
         )
         self._buffer.append(frame)
 
@@ -53,16 +54,22 @@ class RingBuffer:
             else:
                 break
 
-    def get_frames_in_range(self, start: datetime, end: datetime) -> list[BufferedFrame]:
+    def get_frames_in_range(
+        self, start: datetime, end: datetime
+    ) -> list[BufferedFrame]:
         """Returns all buffered frames whose timestamp falls within [start, end]."""
         return [f for f in self._buffer if start <= f.timestamp <= end]
 
-    def get_last_n_seconds(self, n: float, now: Optional[datetime] = None) -> list[BufferedFrame]:
+    def get_last_n_seconds(
+        self, n: float, now: Optional[datetime] = None
+    ) -> list[BufferedFrame]:
         """Returns frames recorded in the last n seconds."""
         if not self._buffer:
             return []
         ref_time = now if now is not None else self._buffer[-1].timestamp
-        return [f for f in self._buffer if (ref_time - f.timestamp).total_seconds() <= n]
+        return [
+            f for f in self._buffer if (ref_time - f.timestamp).total_seconds() <= n
+        ]
 
     def get_all_frames(self) -> list[BufferedFrame]:
         """Returns all currently buffered frames."""
@@ -84,4 +91,3 @@ class RingBuffer:
     @property
     def size_bytes(self) -> int:
         return sum(f.size_bytes for f in self._buffer)
-

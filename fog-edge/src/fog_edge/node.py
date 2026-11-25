@@ -408,7 +408,7 @@ def build_agent(args: argparse.Namespace) -> tuple[NodeAgent, SimulationOptions]
 
 def _cpu_percent() -> Optional[float]:
     try:
-        import psutil
+        import psutil  # type: ignore[import-untyped]
     except ImportError:
         return None
     return float(psutil.cpu_percent(interval=None))

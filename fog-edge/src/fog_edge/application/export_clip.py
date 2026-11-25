@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+
 from fog_edge.domain.ports import ClipExporter
 from fog_edge.domain.ring_buffer import RingBuffer
 
@@ -12,6 +13,7 @@ from fog_edge.domain.ring_buffer import RingBuffer
 @dataclass
 class ExportClipUseCase:
     """Exports MP4 evidence video clips from ring buffer."""
+
     ring_buffer: RingBuffer
     clip_exporter: ClipExporter
     output_dir: str = "/data/clips"
@@ -40,4 +42,3 @@ class ExportClipUseCase:
         # 3. Export video via adapter
         exported_path = self.clip_exporter.export(frames, out_path)
         return exported_path
-

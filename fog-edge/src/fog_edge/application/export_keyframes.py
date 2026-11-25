@@ -2,6 +2,7 @@
 
 import base64
 from typing import Sequence
+
 import cv2
 import numpy as np
 
@@ -12,7 +13,7 @@ def encode_frame_to_jpeg_base64(
     jpeg_quality: int = 75,
 ) -> str:
     """Resizes frame to max_dimension and encodes to JPEG base64 string.
-    
+
     Ensures keyframe is lightweight (< 150 Ko) per contracts specification.
     """
     h, w = image.shape[:2]
@@ -52,7 +53,8 @@ def export_keyframes(
         selected = [frames[i] for i in indices]
 
     return [
-        encode_frame_to_jpeg_base64(f, max_dimension=max_dimension, jpeg_quality=jpeg_quality)
+        encode_frame_to_jpeg_base64(
+            f, max_dimension=max_dimension, jpeg_quality=jpeg_quality
+        )
         for f in selected
     ]
-

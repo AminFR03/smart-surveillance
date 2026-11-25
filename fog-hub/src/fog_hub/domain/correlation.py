@@ -3,12 +3,14 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Optional
+
 from fog_hub.domain.track_state import TrackHistory
 
 
 @dataclass
 class CrossCameraMatch:
     """A person seen on multiple cameras within the correlation time window."""
+
     group_id: int
     track_ids_by_camera: dict[str, int] = field(default_factory=dict)
     first_seen: Optional[datetime] = None
@@ -28,7 +30,9 @@ class MultiCameraCorrelator:
         self._groups: list[CrossCameraMatch] = []
         self._next_group_id = 1
 
-    def update(self, histories: list[TrackHistory], now: datetime) -> list[CrossCameraMatch]:
+    def update(
+        self, histories: list[TrackHistory], now: datetime
+    ) -> list[CrossCameraMatch]:
         """Attempts to correlate person tracks across cameras.
 
         Returns the list of cross-camera matches that are still active.
@@ -39,7 +43,5 @@ class MultiCameraCorrelator:
     def _prune_expired(self, now: datetime) -> None:
         cutoff = now - timedelta(seconds=self.max_transit_seconds)
         self._groups = [
-            g for g in self._groups
-            if g.last_seen is not None and g.last_seen >= cutoff
+            g for g in self._groups if g.last_seen is not None and g.last_seen >= cutoff
         ]
-
