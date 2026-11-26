@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://smart-surveillance.local/schemas/pose-reply.schema.json",
+  "title": "PoseReply",
+  "description": "Réponse du nœud qui aide, sur le topic reply_to de la demande (QoS 0). Sans réponse en 1,5 s, la caméra calcule la pose elle-même.",
+  "type": "object",
+  "required": ["request_id", "by_node", "poses"],
+  "properties": {
+    "request_id": {"type": "string", "minLength": 1},
+    "by_node": {"type": "string"},
+    "poses": {
+      "type": "object",
+      "description": "track_id (texte) -> 17 points COCO [x, y, confiance]",
+      "patternProperties": {
+        "^[0-9]+$": {
+          "type": "array",
+          "minItems": 17,
+          "maxItems": 17,
+          "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+        }
+      },
+      "additionalProperties": false
+    },
+    "elapsed_ms": {"type": "number", "minimum": 0}
+  },
+  "additionalProperties": false
+}

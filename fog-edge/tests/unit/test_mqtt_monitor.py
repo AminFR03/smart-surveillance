@@ -158,3 +158,25 @@ def test_tracks_after_an_offline_status_mean_the_camera_runs_again() -> None:
     assert "online" in next(
         row for row in screen(state, 1).splitlines() if row.startswith("cam-02")
     )
+
+
+def test_hubs_active_and_backup_are_shown() -> None:
+    state = MonitorState()
+    for hub, priority, active in (("hub-1", 1, False), ("hub-2", 2, True)):
+        state.on_message(
+            f"surveillance/parking-nord/{hub}/hub-heartbeat",
+            json.dumps(
+                {
+                    "hub_node": hub,
+                    "priority": priority,
+                    "active": active,
+                    "online": hub == "hub-2",
+                }
+            ).encode(),
+            now=0,
+        )
+
+    text = screen(state, 1)
+
+    assert re.search(r"hub-1\s+○ hors ligne\s+priorité 1", text)
+    assert re.search(r"hub-2\s+● ACTIF\s+priorité 2", text)

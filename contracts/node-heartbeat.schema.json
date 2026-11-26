@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://smart-surveillance.local/schemas/node-heartbeat.schema.json",
+  "title": "NodeHeartbeat",
+  "description": "Heartbeat d'un nœud fog-edge, publié toutes les 2 s sur surveillance/{site}/{node}/heartbeat (QoS 1, retained). Last will : le même message avec online=false.",
+  "type": "object",
+  "required": ["node_id", "online"],
+  "properties": {
+    "node_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+      "description": "Identifiant du nœud, égal au segment {node} du topic"
+    },
+    "online": {
+      "type": "boolean",
+      "description": "false = nœud arrêté ou en panne (last will)"
+    },
+    "running": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Caméras qui tournent sur ce nœud"
+    },
+    "capable": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Caméras que ce nœud sait lancer (principales + secours)"
+    },
+    "cpu_percent": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Charge CPU du nœud (sert à l'offloading)"
+    },
+    "pose_worker": {
+      "type": "boolean",
+      "description": "true = ce nœud calcule la pose pour les autres"
+    },
+    "sent_at": {
+      "type": "string",
+      "description": "Heure d'envoi UTC, ISO 8601"
+    }
+  },
+  "additionalProperties": false
+}

@@ -13,17 +13,20 @@ import signal
 import threading
 import time
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 from fog_hub.adapters.http_snapshots import HttpSnapshotSource, parse_snapshot_urls
 from fog_hub.adapters.mqtt_cloud_publisher import MQTTCloudPublisher
+from fog_hub.adapters.mqtt_hub_link import MqttHubLink
 from fog_hub.adapters.mqtt_subscriber import MQTTSubscriber
 from fog_hub.adapters.siren import ConsoleSiren
 from fog_hub.adapters.sqlite_outbox import SQLiteOutbox
 from fog_hub.application.evaluate_tracks import HubEngine
 from fog_hub.application.flush_outbox import flush_outbox
 from fog_hub.application.raise_alert import AlertDispatcher, NightHours
+from fog_hub.application.standby_gate import StandbyGate
 from fog_hub.domain.rules.violence import FIGHT_WRIST_SPEED, ViolenceRule
+from fog_hub.domain.standby import HUB_HEARTBEAT_PERIOD_S, HubHeartbeat
 from fog_hub.domain.zones import load_zones_dir
 
 logger = logging.getLogger("fog-hub")
@@ -42,6 +45,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--site", default=env("SITE", "parking-nord"))
     parser.add_argument("--hub-node", default=env("FOG_NODE", "hub-1"))
+    parser.add_argument(
+        "--priority",
+        type=int,
+        default=int(env("HUB_PRIORITY", "1")),
+        help="1 = hub principal, 2 = hub de secours (actif seulement si le 1 tombe)",
+    )
     parser.add_argument(
         "--mqtt-host",
         default=env("LOCAL_MQTT_HOST", "127.0.0.1"),
@@ -116,7 +125,9 @@ class HubDaemon:
 
         self.outbox = SQLiteOutbox(db_path=args.outbox)
         self.publisher = MQTTCloudPublisher(
-            host=args.cloud_host or args.mqtt_host, port=args.cloud_port
+            host=args.cloud_host or args.mqtt_host,
+            port=args.cloud_port,
+            client_id=f"fog-hub-cloud-{args.hub_node}",  # un nom par hub (principal, secours)
         )
         self.engine = HubEngine(
             zones=zones, violence=ViolenceRule(args.fight_wrist_speed)
@@ -137,10 +148,26 @@ class HubDaemon:
             site=args.site,
             on_tracks=self.handle_tracks,
             on_candidate=self.handle_candidate,
+            hub_node=args.hub_node,
+        )
+        self.gate = StandbyGate(hub_node=args.hub_node, priority=args.priority)
+        self.hub_link = MqttHubLink(
+            args.mqtt_host,
+            args.mqtt_port,
+            args.site,
+            args.hub_node,
+            self.handle_hub_heartbeat,
         )
         self._lock = (
             threading.Lock()
         )  # les règles gardent un état : un message à la fois
+
+    def handle_hub_heartbeat(self, payload: Mapping[str, Any]) -> None:
+        try:
+            heartbeat = HubHeartbeat.from_payload(payload)
+        except (KeyError, TypeError, ValueError):
+            return
+        self.gate.on_peer(heartbeat, time.monotonic())
 
     def handle_tracks(self, _topic: str, payload: dict[str, Any]) -> None:
         self._process(lambda: self.engine.on_tracks(payload))
@@ -158,7 +185,9 @@ class HubDaemon:
         try:
             with self._lock:
                 for detection in evaluate():
-                    self.dispatcher.handle(detection)
+                    # hub de secours : règles à jour, mais alertes gardées en réserve
+                    if self.gate.offer(detection, time.monotonic()):
+                        self.dispatcher.handle(detection)
         except Exception:
             logger.exception("Message ignoré : erreur dans les règles")
 
@@ -166,10 +195,29 @@ class HubDaemon:
         self.running = True
         self.publisher.connect()
         self.subscriber.start()
-        logger.info("Fog-hub démarré : en attente des pistes des caméras")
+        self.hub_link.connect()
+        logger.info(
+            "Fog-hub démarré (%s, priorité %d) : en attente des pistes des caméras",
+            self.gate.hub_node,
+            self.gate.priority,
+        )
+        last_beat = float("-inf")
         try:
             while self.running:
-                time.sleep(2)
+                time.sleep(1)
+                now = time.monotonic()
+                was_active = self.gate.active
+                replay = self.gate.tick(now)
+                if replay:
+                    with self._lock:
+                        for detection in replay:
+                            self.dispatcher.handle(detection)
+                if (
+                    self.gate.active != was_active
+                    or now - last_beat >= HUB_HEARTBEAT_PERIOD_S
+                ):
+                    self.hub_link.publish(self.gate.heartbeat())
+                    last_beat = now
                 if self.publisher.is_connected() and self.outbox.count_pending() > 0:
                     sent = flush_outbox(self.publisher, self.outbox)
                     if sent:
@@ -177,6 +225,7 @@ class HubDaemon:
                             "Outbox vidée : %d alertes transmises au cloud", sent
                         )
         finally:
+            self.hub_link.close(self.gate.heartbeat(online=False))
             self.subscriber.stop()
             self.publisher.disconnect()
             self.outbox.close()

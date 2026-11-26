@@ -461,7 +461,39 @@ C) OFFLOADING HORIZONTAL DE LA POSE (un noeud surcharge confie le calcul)
   -> dans le moniteur : "Offloading de la pose : edge-1 -> edge-3 (cam-01) N calculs en cours"
   Mesure sur ce PC : plus de 50 poses calculees par edge-3 pour edge-1 en 15 s.
 
+D) FOG-HUB DE SECOURS (si le hub principal tombe)
+
+  L'idee : deux fog-hubs recoivent les memes messages. Un seul est ACTIF et
+  envoie les alertes ; l'autre est en SECOURS (regles a jour, mais silencieux).
+  - Chaque hub publie un heartbeat toutes les 2 s (surveillance/parking-nord/
+    <hub>/hub-heartbeat) avec sa priorite : 1 = principal (PC1), 2 = secours.
+  - Le hub vivant de plus petite priorite est actif.
+  - Si le principal ne repond plus pendant 10 s (ou son last will arrive), le
+    secours devient ACTIF et REJOUE les detections recues pendant la panne :
+    on ne perd pas les incidents.
+  - Quand le principal revient, le secours repasse en veille.
+  - Session MQTT persistante : si un hub redemarre vite, le broker lui garde
+    ses candidats (bagarres) et les lui donne au retour.
+  - Options : --hub-node hub-2 --priority 2 ; le code :
+    fog-hub\src\fog_hub\domain\standby.py et application\standby_gate.py
+
+  Demo : demo-pc2-amin.bat lance aussi "DEMO - Fog-hub de secours (hub-2)"
+  (HUB_SECOURS=1 dans le fichier). Devant le prof :
+    1) moniteur (DEMO 4) : "Fog-hubs : hub-1 ACTIF, hub-2 secours"
+    2) fermer la fenetre "DEMO 3 - Fog-hub" sur le PC1 (panne du hub)
+    3) environ 10 s apres, chez Amin : "REPRISE : ... je deviens ACTIF" ;
+       moniteur : "hub-1 hors ligne, hub-2 ACTIF" ; les alertes continuent
+       d'arriver dans le dashboard
+    4) relancer le hub du PC1 : hub-2 repasse en secours
+  Sur UN seul PC (2 terminaux, dans C:\smart-surveillance\fog-hub) :
+    ..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl
+    ..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl --hub-node hub-2 --priority 2 --outbox data\fog_hub_outbox-hub-2.db
+
 LIMITES (a dire honnetement)
+  - Hub de secours : il passe toujours par le broker Mosquitto du PC1. Si le PC1
+    entier tombe (broker compris), le secours ne peut rien faire : il faudrait
+    un broker par PC relie (bridge). Pendant la reprise, une alerte peut etre
+    envoyee deux fois (par l'ancien et par le nouveau hub).
   - Offloading : seule la pose est dechargee (pas YOLO ni le suivi) ; sur un seul
     PC la charge est simulee (--simulate-cpu), sur 3 PC elle est reelle.
   - Apres une reprise sur un autre PC, l'image de la camera dans le dashboard

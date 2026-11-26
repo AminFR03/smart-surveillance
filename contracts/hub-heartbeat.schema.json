@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://smart-surveillance.local/schemas/hub-heartbeat.schema.json",
+  "title": "HubHeartbeat",
+  "description": "Heartbeat d'un fog-hub, publié toutes les 2 s sur surveillance/{site}/{hub_node}/hub-heartbeat (QoS 1, retained). Last will : online=false. Le hub vivant de plus petite priorité est actif ; les autres sont en secours.",
+  "type": "object",
+  "required": ["hub_node", "online", "priority", "active"],
+  "properties": {
+    "hub_node": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+    "online": {"type": "boolean"},
+    "priority": {"type": "integer", "minimum": 1, "description": "1 = principal, 2 = secours…"},
+    "active": {"type": "boolean", "description": "true = ce hub applique les règles et envoie les alertes"},
+    "sent_at": {"type": "string"}
+  },
+  "additionalProperties": false
+}

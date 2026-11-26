@@ -74,6 +74,8 @@ class MonitorState:
     def __init__(self, max_candidates: int = 6) -> None:
         self.cameras: dict[str, CameraView] = {}
         self.nodes: dict[str, NodeView] = {}
+        # fog-hub -> (priorité, actif, en ligne, dernière fois)
+        self.hubs: dict[str, tuple[int, bool, bool, float]] = {}
         # (nœud chargé, nœud qui aide, caméra) -> (nombre de calculs, dernière fois)
         self.offloads: dict[tuple[str, str, str], tuple[int, float]] = {}
         self.candidates: deque[Candidate] = deque(maxlen=max_candidates)
@@ -99,6 +101,13 @@ class MonitorState:
                 self._on_status(data)
             elif kind == "heartbeat" and isinstance(data, dict):
                 self._on_heartbeat(source, data, now)
+            elif kind == "hub-heartbeat" and isinstance(data, dict):
+                self.hubs[str(data.get("hub_node", source))] = (
+                    int(data.get("priority", 1)),
+                    bool(data.get("active", False)),
+                    bool(data.get("online", True)),
+                    now,
+                )
             elif kind == "pose-request" and isinstance(data, dict):
                 key = (
                     str(data.get("from_node", "?")),
@@ -217,6 +226,20 @@ class MonitorState:
                 cpu = "—" if peer.cpu_percent is None else f"{peer.cpu_percent:.0f} %"
                 cams = ", ".join(peer.running) if peer.alive(now) else "—"
                 lines.append(f"  {node_id:8} {state}  CPU {cpu:>5}   caméras : {cams}")
+            if self.hubs:
+                lines += [
+                    "",
+                    f"{BOLD}Fog-hubs{RESET} (le hub actif envoie les alertes) :",
+                ]
+            for hub_node in sorted(self.hubs):
+                priority, active, online, seen = self.hubs[hub_node]
+                if not online or now - seen > NODE_TIMEOUT_S:
+                    state = f"{RED}○ hors ligne{RESET}"
+                elif active:
+                    state = f"{GREEN}● ACTIF{RESET}     "
+                else:
+                    state = f"{YELLOW}● secours{RESET}   "
+                lines.append(f"  {hub_node:8} {state}  priorité {priority}")
             if self.offloads:
                 lines += [
                     "",

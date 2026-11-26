@@ -26,6 +26,7 @@ class MQTTSubscriber:
         on_tracks: Callable[[str, dict[str, Any]], None] | None = None,
         on_candidate: Callable[[str, dict[str, Any]], None] | None = None,
         on_clip_request_response: Callable[[str, dict[str, Any]], None] | None = None,
+        hub_node: str = "hub-1",
     ) -> None:
         self.host = host
         self.port = port
@@ -33,14 +34,18 @@ class MQTTSubscriber:
         self.on_tracks = on_tracks
         self.on_candidate = on_candidate
 
+        # Session persistante : pendant une courte coupure du hub, le courtier garde ses
+        # candidats QoS 1 et les lui donne au retour (client_id stable par hub).
         self._client = mqtt.Client(
-            CallbackAPIVersion.VERSION2, client_id="fog-hub-subscriber"
+            CallbackAPIVersion.VERSION2,
+            client_id=f"fog-hub-{hub_node}",
+            clean_session=False,
         )
 
         self._client.on_connect = self._on_connect
         self._client.on_message = self._on_message
         self._client.will_set(
-            f"surveillance/{self.site}/hub/status",
+            f"surveillance/{self.site}/{hub_node}/status",
             payload="offline",
             qos=1,
             retain=True,

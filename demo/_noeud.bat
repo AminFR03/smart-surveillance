@@ -37,6 +37,10 @@ if defined PC1_OK (
 
 %START% "DEMO - Noeud %NODE%" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node %NODE% --backup %BACKUP% --loop --pose --mqtt-host %PC1_IP% --stream-host 0.0.0.0"
 echo Le noeud %NODE% est lance dans une nouvelle fenetre (Ctrl+C pour l'arreter).
+if "%HUB_SECOURS%"=="1" (
+  %START% "DEMO - Fog-hub de secours (hub-2)" cmd /k "cd /d "%ROOT%\fog-hub" & set "SNAPSHOT_URLS=cam-01=http://%PC1_IP%:8101/snapshot.jpg,%CAM%=http://127.0.0.1:%CAM_PORT%/snapshot.jpg,cam-03=http://%PC1_IP%:8103/snapshot.jpg" & "%PY%" run_hub.py --hub-node hub-2 --priority 2 --mqtt-host %PC1_IP% --zones-dir ..\fog-edge\config\epfl --outbox data\fog_hub_outbox-hub-2.db"
+  echo Fog-hub de secours hub-2 lance : en veille tant que le hub du PC1 marche.
+)
 if not defined CAM_PORT exit /b 0
 echo.
 rem  Dashboard "camera seule" de ce PC (sans alertes ni compteurs) : il faut Node.js
