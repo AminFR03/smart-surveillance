@@ -39,8 +39,11 @@ if defined PC1_OK (
 echo Le noeud %NODE% est lance dans une nouvelle fenetre (Ctrl+C pour l'arreter).
 if not defined CAM_PORT exit /b 0
 echo.
-echo Ouverture de la camera %CAM% dans le navigateur dans 25 s (le temps de charger YOLO)...
-echo Si la page reste vide : attendre un peu puis appuyer sur F5.
+echo Dans 25 s (le temps de charger YOLO), le navigateur ouvre :
+echo   - la camera %CAM% de ce PC : http://localhost:%CAM_PORT%/stream.mjpg
+echo   - le dashboard du PC1      : http://%PC1_IP%:5173
+echo Si une page reste vide : attendre un peu puis appuyer sur F5.
 if not defined DEMO_DRYRUN timeout /t 25 >nul
 %START% "" http://localhost:%CAM_PORT%/stream.mjpg
+%START% "" http://%PC1_IP%:5173
 exit /b 0
