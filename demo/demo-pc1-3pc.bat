@@ -10,8 +10,8 @@ rem      leur PC, ligne "Adresse IPv4").
 rem  >>> Donia absente ? Laisser PC3_IP VIDE : le noeud edge-3 (cam-03)
 rem      tourne alors aussi sur CE PC.
 rem ======================================================================
-set "PC2_IP=192.168.1.11"
-set "PC3_IP=192.168.1.12"
+set "PC2_IP=172.20.10.6"
+set "PC3_IP="
 
 rem  DEMO OFFLOADING (facultatif) : mettre par exemple 95 pour que le PC1 se
 rem  declare surcharge ; sa pose part alors vers le PC le moins charge.
