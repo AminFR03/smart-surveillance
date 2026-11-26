@@ -18,19 +18,22 @@ echo Adresse(s) IP de CE PC (a donner a Mahmoud) :
 if not defined DEMO_DRYRUN ipconfig | findstr /C:"IPv4"
 echo.
 echo Test de connexion au broker MQTT du PC1 (%PC1_IP%:1883)...
+set "PC1_OK=1"
 if not defined DEMO_DRYRUN (
   powershell -NoProfile -Command "if (Test-NetConnection %PC1_IP% -Port 1883 -InformationLevel Quiet -WarningAction SilentlyContinue) { exit 0 } else { exit 1 }"
-  if errorlevel 1 (
-    echo.
-    echo [ERREUR] Le PC1 ne repond pas sur %PC1_IP%:1883.
-    echo          Verifier : meme Wi-Fi, bonne adresse PC1_IP dans ce fichier,
-    echo          PC1 lance, pare-feu du PC1 ouvert sur le port 1883.
-    echo.
-    pause
-    exit /b 1
-  )
+  if errorlevel 1 set "PC1_OK="
 )
-echo Connexion OK.
+if defined PC1_OK (
+  echo Connexion OK.
+) else (
+  echo.
+  echo [ATTENTION] Le PC1 ne repond pas encore sur %PC1_IP%:1883.
+  echo             Le noeud se lance quand meme et se connectera tout seul
+  echo             des que le PC1 sera pret.
+  echo             Si rien ne change : meme Wi-Fi ? bonne adresse PC1_IP dans
+  echo             ce fichier ? pare-feu du PC1 ouvert sur le port 1883 ?
+  echo.
+)
 
 %START% "DEMO - Noeud %NODE%" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node %NODE% --backup %BACKUP% --loop --pose --mqtt-host %PC1_IP% --stream-host 0.0.0.0"
 echo Le noeud %NODE% est lance dans une nouvelle fenetre (Ctrl+C pour l'arreter).
