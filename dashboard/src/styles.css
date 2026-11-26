@@ -114,6 +114,23 @@ body {
   margin: 0 auto;
 }
 
+/* Mode « caméras seules » (PC2 / PC3) : une grande image, sans alertes. */
+.cameras-only {
+  padding: 16px 24px 32px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.cameras-only .camera-wall {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.cameras-only-note {
+  color: var(--muted, #8b95a7);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
 .status-line {
   display: flex;
   justify-content: flex-end;

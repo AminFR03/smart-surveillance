@@ -39,11 +39,20 @@ if defined PC1_OK (
 echo Le noeud %NODE% est lance dans une nouvelle fenetre (Ctrl+C pour l'arreter).
 if not defined CAM_PORT exit /b 0
 echo.
-echo Dans 25 s (le temps de charger YOLO), le navigateur ouvre :
-echo   - la camera %CAM% de ce PC : http://localhost:%CAM_PORT%/stream.mjpg
-echo   - le dashboard du PC1      : http://%PC1_IP%:5173
-echo Si une page reste vide : attendre un peu puis appuyer sur F5.
+rem  Dashboard "camera seule" de ce PC (sans alertes ni compteurs) : il faut Node.js
+rem  et "npm ci" dans le dossier dashboard. Sinon : page simple de la camera.
+if exist "%ROOT%\dashboard\node_modules" (
+  %START% "DEMO - Dashboard camera %CAM%" cmd /k "cd /d "%ROOT%\dashboard" & set "VITE_VIEW=cameras" & set "VITE_CAMERA_FEEDS=%CAM%=http://localhost:%CAM_PORT%" & npm run dev"
+  set "PAGE=http://localhost:5173"
+) else (
+  echo [INFO] Node.js / dashboard pas installe sur ce PC : page simple de la camera.
+  echo        Pour le vrai dashboard : installer Node.js 20+, puis "npm ci" dans dashboard.
+  set "PAGE=http://localhost:%CAM_PORT%/stream.mjpg"
+)
+echo Dans 25 s (le temps de charger YOLO), le navigateur ouvre : %PAGE%
+echo   (camera %CAM% de ce PC, sans les alertes)
+echo Dashboard complet avec les alertes, sur le PC1 : http://%PC1_IP%:5173
+echo Si la page reste vide : attendre un peu puis appuyer sur F5.
 if not defined DEMO_DRYRUN timeout /t 25 >nul
-%START% "" http://localhost:%CAM_PORT%/stream.mjpg
-%START% "" http://%PC1_IP%:5173
+%START% "" %PAGE%
 exit /b 0
