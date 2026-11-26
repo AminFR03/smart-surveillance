@@ -10,4 +10,7 @@ set "PC1_IP=192.168.1.10"
 
 set "NODE=edge-3"
 set "BACKUP=cam-01 cam-02"
+rem  Sa camera s'ouvre dans le navigateur (image en direct, sans les alertes)
+set "CAM=cam-03"
+set "CAM_PORT=8103"
 call "%~dp0_noeud.bat"

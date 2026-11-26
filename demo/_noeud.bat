@@ -34,5 +34,10 @@ echo Connexion OK.
 
 %START% "DEMO - Noeud %NODE%" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node %NODE% --backup %BACKUP% --loop --pose --mqtt-host %PC1_IP% --stream-host 0.0.0.0"
 echo Le noeud %NODE% est lance dans une nouvelle fenetre (Ctrl+C pour l'arreter).
-if not defined DEMO_DRYRUN timeout /t 5 >nul
+if not defined CAM_PORT exit /b 0
+echo.
+echo Ouverture de la camera %CAM% dans le navigateur dans 25 s (le temps de charger YOLO)...
+echo Si la page reste vide : attendre un peu puis appuyer sur F5.
+if not defined DEMO_DRYRUN timeout /t 25 >nul
+%START% "" http://localhost:%CAM_PORT%/stream.mjpg
 exit /b 0
