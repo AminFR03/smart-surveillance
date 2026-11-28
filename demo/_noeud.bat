@@ -8,7 +8,7 @@ if defined DEMO_DRYRUN set "START=echo start"
 
 if not exist "%PY%" (
   echo [ERREUR] Environnement Python introuvable : %PY%
-  echo          Faire d abord l installation : parties 3 et 4 du guide PDF.
+  echo          Faire d abord l installation : voir README.md, partie Installation.
   pause
   exit /b 1
 )

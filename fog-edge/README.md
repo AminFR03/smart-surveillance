@@ -85,6 +85,19 @@ python simulation/camera_02.py
 - Message publié par image (contrat `track-event`) : `camera_id`, `frame_ts` (horodatage UTC) et
   `tracks[]` avec `track_id`, `label` (classe), `bbox` `[x1, y1, x2, y2]` et `confidence`.
 
+### Nœuds : heartbeat, reprise de caméra, offloading
+
+`simulation/node.py` lance **un nœud** (un PC) : ses caméras, plus un heartbeat toutes les 2 s
+(`surveillance/{site}/{node}/heartbeat`). Si un nœud se tait 10 s, le nœud de secours le moins
+chargé reprend sa caméra ; il la rend au retour. Si le CPU du nœud dépasse 80 %, la pose part vers
+le nœud le moins chargé (`pose-request` / `pose-reply`, 1,5 s maximum, sinon calcul sur place).
+
+```powershell
+.\.venv\Scripts\python.exe simulation\node.py --node edge-2 --backup cam-01 cam-03 --loop --pose --mqtt-host <IP du hub> --stream-host 0.0.0.0
+```
+Options : `--offload-threshold 80`, `--no-offload`, `--simulate-cpu 95` (démo), `--torch-threads 2`.
+Le code : `domain/cluster.py` (reprise), `domain/offload.py` et `adapters/pose_offload.py` (offloading).
+
 ---
 
 ## 3. Configuration (Variables d'Environnement)

@@ -14,8 +14,6 @@ from fog_hub.adapters.http_snapshots import HttpSnapshotSource, parse_snapshot_u
 from fog_hub.adapters.siren import ConsoleSiren
 from fog_hub.adapters.sqlite_outbox import SQLiteOutbox
 from fog_hub.application.build_clip import request_clip_from_edge
-from fog_hub.config import HubConfig
-from fog_hub.domain.correlation import MultiCameraCorrelator
 from fog_hub.domain.rules.vehicle_theft import evaluate_vehicle_theft
 from fog_hub.domain.track_state import TrackHistory
 
@@ -64,19 +62,6 @@ class TestClipStore:
         assert store.delete_clip("evt-1") is True
         assert store.get_clip_path("evt-1") is None
         assert store.delete_clip("evt-1") is False
-
-
-def test_config_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SITE", "parking-sud")
-    monkeypatch.setenv("MQTT_HOST", "broker")
-    monkeypatch.setenv("COOLDOWN_SECONDS", "12")
-    monkeypatch.setenv("LOG_LEVEL", "debug")
-
-    config = HubConfig.from_env()
-
-    assert (config.site, config.local_mqtt_host) == ("parking-sud", "broker")
-    assert config.cooldown_seconds == 12.0
-    assert config.log_level == "DEBUG"
 
 
 def test_console_siren(capsys: pytest.CaptureFixture[str]) -> None:
@@ -138,16 +123,8 @@ class TestHttpSnapshots:
         assert urls == {"cam-01": "http://a/s.jpg", "cam-02": "http://b/s.jpg"}
 
 
-class TestPlaceholders:
-    def test_correlator_has_no_group_yet(self) -> None:
-        now = datetime(2026, 11, 20, tzinfo=timezone.utc)
-        correlator = MultiCameraCorrelator()
-
-        assert correlator.update([], now) == []
-        correlator._prune_expired(now)
-
-    def test_vehicle_theft_rule_is_not_active_yet(self) -> None:
-        assert evaluate_vehicle_theft(TrackHistory(1, "car", "cam-01"), []) == []
+def test_vehicle_theft_rule_is_not_active_yet() -> None:
+    assert evaluate_vehicle_theft(TrackHistory(1, "car", "cam-01"), []) == []
 
 
 def test_clip_request_goes_to_the_edge() -> None:

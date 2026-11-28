@@ -51,3 +51,7 @@ terraform.tfvars
 
 # Docker
 *.log
+
+# Fichiers personnels (gardés sur le PC, hors du dépôt)
+projet-smart-surveillance.md
+docs/PRESENTATION-PROF.pdf

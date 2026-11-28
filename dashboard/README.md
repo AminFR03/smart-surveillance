@@ -1,22 +1,27 @@
-# Dashboard — Interface Web de Supervision
+# Dashboard — supervision web (React + TypeScript)
 
-Interface React / TypeScript pour visualiser les alertes en temps réel, filtrer par type et gravité, lire les clips de preuve et valider les alertes.
+- Les **3 caméras en direct** (flux MJPEG des nœuds fog-edge), encadrées en rouge quand elles sont
+  dans l'alerte sélectionnée.
+- Les **alertes** du cloud : compteurs par gravité, filtres (type, gravité, caméra, zone, score,
+  dates), pagination, rafraîchissement automatique.
+- Le **détail d'une alerte** : images clés, score, « Pourquoi cette alerte ? », caméras, délai
+  fog → cloud.
+- Le mode **caméra seule** (`VITE_VIEW=cameras`) pour les PC des nœuds : la caméra, sans les alertes.
 
-**Responsable** : Personne 1 (Dev / Craftsmanship)
+## Lancer
 
-## Fonctionnalités (Plan v2)
-
-- Tableau des alertes avec filtres par type (`loitering`, `intrusion`, `violence`, `vehicle_theft`) et gravité (`info`, `suspect`, `critical`).
-- Lecteur de clip vidéo MP4 servi par l'API via MinIO.
-- Affichage des images clés JPEG immédiates.
-- Carte interactive des zones caméra (`parking_spots`, `restricted`, `entrance`).
-- Bouton de validation opérateur : confirmer / fausse alerte (`PATCH /alerts/{id}/review`).
-
-## Démarrage local
-
-```bash
+```powershell
 cd dashboard
-npm install
-npm run dev
+npm ci
+npm run dev          # http://localhost:5173 ; /api est relayé vers http://localhost:8000
 ```
 
+Variables : `VITE_CAMERA_FEEDS="cam-01=http://hôte:8101,cam-02=…"` (adresses des caméras),
+`VITE_VIEW=cameras` (mode caméra seule), `API_URL` (adresse de l'API pour le relais `/api`).
+
+## Tests
+
+```powershell
+npx eslint src
+npx vitest run
+```

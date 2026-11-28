@@ -1,42 +1,44 @@
-# fog-hub — Nœud Hub Fog
+# fog-hub — le cerveau local
 
-Courtier MQTT Mosquitto local + moteur de règles, corrélation multi-caméras, score de gravité, outbox SQLite vers le cloud.
-
-**Responsable** : Personne 1 (Dev / Craftsmanship)
+Reçoit les pistes et les candidats des nœuds fog-edge (MQTT), applique les règles, donne une
+gravité et envoie les alertes v2 au cloud. Un hub de secours peut reprendre si le hub actif tombe.
 
 ## Architecture hexagonale
 
 ```
 src/fog_hub/
-├── domain/          # Logique pure — track_state, règles, scoring, correlation
-│   ├── track_state.py      # État des pistes actives, historique de position
-│   ├── scoring.py          # Calcul du score de gravité (0-100)
-│   ├── correlation.py      # Corrélation multi-caméras
-│   ├── ports.py            # Interfaces / protocoles (ABC)
-│   └── rules/
-│       ├── loitering.py    # Règle : rôdeur autour des voitures
-│       ├── intrusion.py    # Règle : zone interdite
-│       ├── violence.py     # Règle : bagarre / agression
-│       └── vehicle_theft.py  # Règle : vol de voiture
-├── application/     # Cas d'usage
-│   ├── evaluate_tracks.py  # Évaluation des règles sur les pistes reçues
-│   ├── raise_alert.py      # Construction et publication d'une alerte
-│   ├── build_clip.py       # Demande de clip vidéo à l'edge
-│   └── flush_outbox.py     # Rejeu des alertes en attente vers le cloud
-└── adapters/        # Implémentations concrètes
-    ├── mqtt_subscriber.py      # Abonné MQTT (pistes et candidats)
-    ├── mqtt_cloud_publisher.py # Publieur MQTT vers le cloud
-    ├── sqlite_outbox.py        # Outbox SQLite ordonnée
-    ├── clip_store.py           # Stockage local des clips MP4
-    └── siren.py                # Sirène / alarme locale (console → GPIO)
+├── domain/                   # logique pure, sans bibliothèque externe
+│   ├── track_state.py        # pistes, point des pieds, Detection
+│   ├── zones.py              # zones interdites par caméra
+│   ├── scoring.py            # score 0–100 et gravité (info / suspect / critical)
+│   ├── standby.py            # quel hub est actif (priorité)
+│   ├── ports.py              # interfaces
+│   └── rules/                # intrusion, loitering (rôdeur, tour de voitures), violence,
+│                             # vehicle_theft (pas encore active)
+├── application/
+│   ├── evaluate_tracks.py    # HubEngine : messages des caméras → détections
+│   ├── raise_alert.py        # AlertDispatcher : fusion multi-caméras, anti-spam, alerte v2
+│   ├── standby_gate.py       # hub de secours : réserve et rejeu des détections
+│   ├── flush_outbox.py       # rejeu des alertes en attente
+│   └── build_clip.py         # demande de clip à une caméra (pas encore branchée)
+└── adapters/                 # MQTT (abonné, publieur cloud, lien entre hubs), outbox SQLite,
+                              # images clés HTTP, sirène console, stockage de clips
 ```
 
-## Démarrage rapide
+## Lancer
 
-```bash
+```powershell
 cd fog-hub
-python -m venv .venv && .venv/Scripts/activate
-pip install -e ".[dev]"
-pytest tests/unit/ -v
+..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl
+# hub de secours, sur un autre PC :
+..\fog-edge\.venv\Scripts\python.exe run_hub.py --zones-dir ..\fog-edge\config\epfl --hub-node hub-2 --priority 2 --mqtt-host <IP du PC1> --outbox data\fog_hub_outbox-hub-2.db
 ```
 
+Options utiles (`--help` pour toutes) : `--mqtt-host`, `--snapshots cam-01=http://…/snapshot.jpg,…`,
+`--fight-wrist-speed 4.0`, `--cooldown 30`, `--night 21-6` (ou `none`), `--outbox`.
+
+## Tests
+
+```powershell
+..\fog-edge\.venv\Scripts\python.exe -m pytest tests/unit tests/contract --cov=src
+```
