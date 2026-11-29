@@ -1,27 +1,24 @@
-# Mosquitto — custom Deployment (no upstream chart needed)
+# Mosquitto — custom Deployment
 mosquitto:
   image: eclipse-mosquitto:2
   persistence:
     size: 1Gi
 
-# Bitnami PostgreSQL
+# PostgreSQL (official image, replaces Bitnami subchart)
 postgresql:
+  image: postgres:16
   auth:
     username: surveillance
-    # password comes from a pre-created Secret — never put real value here
-    existingSecret: platform-postgres-secret
-    secretKeys:
-      adminPasswordKey: postgres-password
-      userPasswordKey: user-password
     database: surveillance
-  primary:
-    persistence:
-      size: 2Gi
+    existingSecret: platform-postgres-secret  # pragma: allowlist secret
+  persistence:
+    size: 2Gi
 
-# Bitnami MinIO
+# MinIO (official image, replaces Bitnami subchart)
 minio:
+  image: quay.io/minio/minio
   auth:
-    existingSecret: platform-minio-secret
+    existingSecret: platform-minio-secret  # pragma: allowlist secret
   persistence:
     size: 5Gi
   service:

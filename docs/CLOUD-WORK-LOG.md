@@ -39,7 +39,7 @@ flowchart LR
 | 0 | Préparation du poste et audit | Fait | `main` |
 | 1 | Réparer la pile Docker Compose | Fait | `fix/compose-dashboard` |
 | 2 | Publication des images sur GHCR | Fait | `fix/release-images-ghcr` |
-| 3 | Charts Helm fonctionnels sur Kind | À faire | — |
+| 3 | Charts Helm fonctionnels sur Kind | Fait (validé statiquement) | `feat/helm-fixes` |
 | 4 | Terraform réel (VM Azure + K3s) | À faire | — |
 | 5 | ArgoCD sur la VM | À faire | — |
 | 6 | URL publique (Traefik + sslip.io + HTTPS) | À faire | — |
@@ -176,6 +176,77 @@ flowchart LR
    - Le standard OCI (Open Container Initiative) impose des noms d'images en minuscules. GitHub rejette les pushs avec des majuscules dans le chemin de l'image.
 3. **Que se passe-t-il si on pousse directement sur `main` depuis un workflow GitHub Actions avec une branche protégée ?**
    - L'action échoue avec une erreur 403 (Forbidden) car les règles de protection de branche s'appliquent aussi aux tokens de workflow. La solution est d'utiliser `create-pull-request` ou d'activer explicitement l'option « Allow GitHub Actions to bypass branch protection ».
+
+---
+
+---
+
+## Étape 3 — Charts Helm fonctionnels (correctifs des bugs #9 à #15)
+
+- **Objectif :** Corriger tous les charts Helm (`alerts-api`, `dashboard`, `platform`) et le workflow `ci-deploy-lint.yml` afin qu'ils passent `helm lint` et `kubeconform -strict`, et qu'ils soient prêts à être déployés sur Kind ou K3s.
+
+- **Ce que j'ai fait :**
+  1. **`deploy/helm/alerts-api/values.yaml`** (Bug #9) : `readinessProbe.httpGet.path` corrigé de `/health` vers `/health/ready` (vérifie PostgreSQL et MinIO avant d'accepter le trafic).
+  2. **`deploy/helm/alerts-api/templates/configmap.yaml`** (Bug #10) : création du `ConfigMap` `cloud-api-config` avec `STORAGE_BACKEND=external`, `MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`, `MINIO_BUCKET`, `MQTT_ENABLED=true`, `MQTT_HOST=mosquitto.platform.svc.cluster.local`, `MQTT_PORT=1883`, `CORS_ORIGINS`. Les valeurs sensibles (`DATABASE_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) restent dans le `Secret` `cloud-api-secret`.
+  3. **`deploy/helm/dashboard/values.yaml`, `deployment.yaml`, `service.yaml`** (Bugs #11 & #13) :
+     - Passage du port `3000` au port `8080` (port d'écoute réel de nginx).
+     - Sondes `livenessProbe` et `readinessProbe` corrigées sur `/healthz` port `8080`.
+     - Injection de la variable d'environnement `API_UPSTREAM=http://alerts-api-alerts-api.app.svc.cluster.local:8000`.
+  4. **`deploy/helm/dashboard/templates/ingress.yaml`** (Bug #12) : création de l'Ingress pour exposer le dashboard.
+  5. **`deploy/helm/platform/`** (Bug #14) : suppression des dépendances Bitnami dans `Chart.yaml` (images Bitnami restreintes et lourdes pour une VM 4 Go) et remplacement par des templates légers utilisant les images officielles `postgres:16` et `quay.io/minio/minio` (identiques à `docker-compose.yml`). Mise à jour des overrides `deploy/environments/dev/values-platform.yaml` et `prod/values-platform.yaml`.
+  6. **`.github/workflows/ci-deploy-lint.yml`** (Bug #15) : installation de `kubeconform`, ajout de `helm dependency build deploy/helm/platform/` et validation `kubeconform -strict` pour `dashboard`.
+  7. **`scripts/create-k8s-secrets.ps1` et `scripts/create-k8s-secrets.sh`** : scripts prêts à l'emploi (avec placeholders) pour créer les secrets `platform-postgres-secret`, `platform-minio-secret` et `cloud-api-secret` hors Git.
+
+- **Bugs corrigés :**
+  - **Bug #9** : `readinessProbe` de `alerts-api` sur `/health` au lieu de `/health/ready`.
+  - **Bug #10** : `ConfigMap` `cloud-api-config` manquant dans le chart `alerts-api`.
+  - **Bug #11** : chart `dashboard` configuré sur le port `3000` et `/` au lieu de `8080` et `/healthz`.
+  - **Bug #12** : `templates/ingress.yaml` absent du chart `dashboard`.
+  - **Bug #13** : `API_UPSTREAM` non injecté dans le pod `dashboard`.
+  - **Bug #14** : dépendances Bitnami dans `platform` remplacées par `postgres:16` et `quay.io/minio/minio`.
+  - **Bug #15** : `kubeconform` absent du job `ci-deploy-lint.yml`.
+
+- **Comment tester (Kind en local) :**
+  ```powershell
+  # 1. Démarrer Docker Desktop, puis créer le cluster Kind
+  make kind-up
+  # 2. Créer les secrets (remplacer les placeholders par vos mots de passe)
+  .\scripts\create-k8s-secrets.ps1 -PostgresPassword "..." -MinioUser "..." -MinioPassword "..."
+  # 3. Déployer platform, alerts-api et dashboard
+  helm install platform deploy/helm/platform -n platform -f deploy/environments/dev/values-platform.yaml
+  helm install alerts-api deploy/helm/alerts-api -n app -f deploy/environments/prod/values-cloud-api.yaml
+  helm install dashboard deploy/helm/dashboard -n app -f deploy/environments/prod/values-dashboard.yaml
+  kubectl wait --for=condition=ready pod -l app=alerts-api -n app --timeout=120s
+  ```
+
+- **Résultat vérifié :**
+  - `helm lint` : `platform`, `alerts-api`, `dashboard`, `fog-edge`, `fog-hub` — 5/5 passés avec 0 erreur.
+  - `helm template ... | kubeconform -strict` : `platform`, `alerts-api`, `dashboard` — 3/3 validés (exit code 0).
+  - *Non testé en exécution Kind* : Docker Desktop n'était pas démarré sur le poste lors de cette session.
+
+- **Concepts à connaître :**
+  - **`ConfigMap` vs `Secret`** : un `ConfigMap` stocke la configuration non sensible (URLs internes, ports, noms de buckets) ; un `Secret` stocke les mots de passe et clés API, et n'est jamais commité dans Git.
+  - **`kubeconform -strict`** : outil qui valide les manifestes YAML générés par `helm template` contre les schémas officiels de l'API Kubernetes avant même de toucher un cluster.
+  - **DNS inter-namespaces Kubernetes** : `<service>.<namespace>.svc.cluster.local` (ex. `postgresql.platform.svc.cluster.local:5432`) permet à `alerts-api` (dans `app`) de joindre PostgreSQL, MinIO et Mosquitto (dans `platform`).
+
+- **Décisions et alternatives :**
+  - Remplacer les subcharts Bitnami (`postgresql` et `minio`) par des manifests directs `postgres:16` et `quay.io/minio/minio` : évite les problèmes de registre Bitnami, réduit la RAM consommée sur la VM B2s (4 Go) et aligne la prod sur `docker-compose.yml`.
+
+- **Ce que je dois faire moi-même :**
+  1. Démarrer Docker Desktop et exécuter les commandes Kind ci-dessus pour valider `/health/ready = 200` et le dashboard en local.
+  2. Merger la PR `feat/helm-fixes` sur GitHub.
+
+- **Problèmes rencontrés :**
+  - `helm dependency build` sur Bitnami bloquait/était très lent; le passage aux images officielles `postgres:16` et `quay.io/minio/minio` a résolu le problème définitivement.
+
+### Questions probables du jury (Étape 3)
+
+1. **Pourquoi sépare-t-on le `ConfigMap` et le `Secret` dans Kubernetes ?**
+   - Le `ConfigMap` contient des paramètres non confidentiels qui peuvent être versionnés dans Git (GitOps), alors que le `Secret` contient les identifiants sensibles et doit être créé hors Git (ou chiffré via SealedSecrets/ExternalSecrets).
+2. **Quelle est la différence entre `livenessProbe` (`/health`) et `readinessProbe` (`/health/ready`) ?**
+   - `livenessProbe` redémarre le conteneur s'il est bloqué ; `readinessProbe` retire simplement le pod du Service Kubernetes tant que PostgreSQL ou MinIO ne répondent pas, évitant de servir des erreurs 500 aux utilisateurs.
+3. **Comment le pod `alerts-api` dans le namespace `app` trouve-t-il PostgreSQL dans le namespace `platform` ?**
+   - Grâce au DNS interne de Kubernetes (`CoreDNS`), chaque service est résolu via `<nom-du-service>.<namespace>.svc.cluster.local`.
 
 ---
 

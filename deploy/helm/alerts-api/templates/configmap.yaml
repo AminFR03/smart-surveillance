@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.configMapName }}
+  labels:
+    app: alerts-api
+data:
+  STORAGE_BACKEND: "external"
+  MINIO_ENDPOINT: "minio.platform.svc.cluster.local:9000"
+  MINIO_PUBLIC_ENDPOINT: {{ .Values.minioPublicEndpoint | default "http://minio.smart-surveillance.local" | quote }}
+  MINIO_BUCKET: "alert-photos"
+  MINIO_SECURE: "false"
+  MQTT_ENABLED: "true"
+  MQTT_HOST: "mosquitto.platform.svc.cluster.local"
+  MQTT_PORT: "1883"
+  CORS_ORIGINS: {{ .Values.corsOrigins | default "[\"http://localhost:3000\",\"http://dashboard.smart-surveillance.local\"]" | quote }}
+  LOG_LEVEL: "INFO"
