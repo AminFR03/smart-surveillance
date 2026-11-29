@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: alerts-api
+  namespace: app
+  labels:
+    # Must match kube-prometheus-stack's serviceMonitorSelector (empty = all)
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: alerts-api
+  namespaceSelector:
+    matchNames:
+      - app
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

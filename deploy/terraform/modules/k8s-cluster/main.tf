@@ -1,26 +1,51 @@
-# Kubernetes cluster module
-variable "name_prefix" {
-  type = string
-}
+resource "azurerm_network_interface" "this" {
+  name                = "${var.name_prefix}-nic"
+  location            = var.azure_location
+  resource_group_name = var.resource_group_name
 
-variable "network_id" {
-  type = string
-}
-
-variable "node_count" {
-  type    = number
-  default = 2
-}
-
-variable "node_size" {
-  type    = string
-  default = "standard"
-}
-
-resource "null_resource" "cluster_placeholder" {
-  triggers = {
-    name       = var.name_prefix
-    network_id = var.network_id
-    node_count = var.node_count
+  ip_configuration {
+    name                          = "internal"
+    subnet_id                     = var.subnet_id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = var.public_ip_id
   }
+}
+
+resource "azurerm_linux_virtual_machine" "this" {
+  name                = "${var.name_prefix}-vm"
+  resource_group_name = var.resource_group_name
+  location            = var.azure_location
+  size                = var.vm_size
+  admin_username      = "azureuser"
+
+  network_interface_ids = [
+    azurerm_network_interface.this.id,
+  ]
+
+  admin_ssh_key {
+    username   = "azureuser"
+    public_key = var.ssh_public_key
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+    disk_size_gb         = 30
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server"
+    version   = "latest"
+  }
+
+  custom_data = base64encode(<<-EOF
+    #!/bin/bash
+    set -euo pipefail
+    apt-get update -y
+    apt-get install -y curl
+    curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--tls-san ${var.public_ip_address} --write-kubeconfig-mode 644" sh -
+  EOF
+  )
 }

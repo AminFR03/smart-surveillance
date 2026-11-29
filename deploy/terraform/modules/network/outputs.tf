@@ -1,9 +1,15 @@
-output "network_id" {
-  description = "ID of the created network"
-  value       = null_resource.network_placeholder.id
+output "resource_group_name" {
+  value = azurerm_resource_group.this.name
 }
 
-output "subnet_ids" {
-  description = "IDs of created subnets"
-  value       = ["subnet-1", "subnet-2"]
+output "subnet_id" {
+  value = azurerm_subnet.this.id
+}
+
+output "public_ip_id" {
+  value = azurerm_public_ip.this.id
+}
+
+output "public_ip_address" {
+  value = azurerm_public_ip.this.ip_address
 }

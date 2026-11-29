@@ -2,36 +2,47 @@ terraform {
   required_version = ">= 1.6"
 
   required_providers {
-    null = {
-      source  = "hashicorp/null"
-      version = "~> 3.2"
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
     }
   }
 
-  # Remote backend to be enabled with bucket & lock
-  # backend "s3" {
-  #   bucket = "smart-surveillance-tfstate"
-  #   key    = "prod/terraform.tfstate"
-  #   region = "eu-west-1"
+  # Remote backend — uncomment after creating the storage account & container (or pass -backend-config)
+  # backend "azurerm" {
+  #   resource_group_name  = "smart-surveillance-rg"
+  #   storage_account_name = "smartsurveillancetfstate"
+  #   container_name       = "tfstate"
+  #   key                  = "prod.terraform.tfstate"
   # }
 }
 
+provider "azurerm" {
+  features {}
+}
+
 module "network" {
-  source      = "../../modules/network"
-  name_prefix = var.name_prefix
-  region      = var.region
+  source         = "../../modules/network"
+  name_prefix    = var.name_prefix
+  azure_location = var.azure_location
+  admin_ip_cidr  = var.admin_ip_cidr
 }
 
 module "k8s_cluster" {
-  source      = "../../modules/k8s-cluster"
-  name_prefix = var.name_prefix
-  network_id  = module.network.network_id
-  node_count  = var.node_count
-  node_size   = var.node_size
+  source              = "../../modules/k8s-cluster"
+  name_prefix         = var.name_prefix
+  azure_location      = var.azure_location
+  resource_group_name = module.network.resource_group_name
+  subnet_id           = module.network.subnet_id
+  public_ip_id        = module.network.public_ip_id
+  public_ip_address   = module.network.public_ip_address
+  vm_size             = var.vm_size
+  ssh_public_key      = var.ssh_public_key
 }
 
 module "storage" {
-  source      = "../../modules/storage"
-  name_prefix = var.name_prefix
-  region      = var.region
+  source              = "../../modules/storage"
+  name_prefix         = var.name_prefix
+  azure_location      = var.azure_location
+  resource_group_name = module.network.resource_group_name
 }

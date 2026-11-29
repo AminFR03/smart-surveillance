@@ -6,12 +6,12 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/smart-surveillance-team/smart-surveillance.git
-    targetRevision: main
-    path: deploy/helm/monitoring
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: "65.x"
     helm:
       valueFiles:
-        - ../../../environments/prod/values-monitoring.yaml
+        - $values/deploy/monitoring/kube-prometheus-stack-values.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
@@ -21,3 +21,4 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - ServerSideApply=true

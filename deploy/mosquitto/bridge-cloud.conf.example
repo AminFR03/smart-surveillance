@@ -1,0 +1,31 @@
+# Mosquitto Bridge — Configuration PC1 → Cloud
+# Ce fichier doit être placé sur PC1 dans :
+#   /etc/mosquitto/conf.d/bridge-cloud.conf
+# (ou /mosquitto/config/conf.d/ selon l'installation Docker)
+
+# ------------------------------------------------------------------
+# Remplacer les placeholders avant de copier sur PC1 :
+#   <CLOUD_PUBLIC_IP>   : adresse IP publique de la VM Azure
+#   <CLOUD_MQTT_USER>   : nom d'utilisateur créé sur le Mosquitto cloud
+#   <CLOUD_MQTT_PASS>   : mot de passe correspondant
+#   /path/to/ca.crt     : certificat CA du broker cloud (auto-signé ou Let's Encrypt)
+# ------------------------------------------------------------------
+
+connection cloud-bridge
+address <CLOUD_PUBLIC_IP>:8883
+
+# Topic relayé vers le cloud (surveillance/+/hub/alerts sur PC1 → cloud)
+topic surveillance/+/hub/alerts out 1
+
+# Authentification
+remote_username <CLOUD_MQTT_USER>
+remote_password <CLOUD_MQTT_PASS>
+
+# TLS
+tls_version tlsv1.3
+cafile /path/to/ca.crt
+
+# File d'attente hors ligne : les messages sont conservés tant que le cloud est injoignable
+cleansession false
+start_type automatic
+restart_timeout 5

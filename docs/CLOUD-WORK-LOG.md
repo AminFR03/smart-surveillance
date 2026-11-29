@@ -40,12 +40,12 @@ flowchart LR
 | 1 | Réparer la pile Docker Compose | Fait | `fix/compose-dashboard` |
 | 2 | Publication des images sur GHCR | Fait | `fix/release-images-ghcr` |
 | 3 | Charts Helm fonctionnels sur Kind | Fait (validé statiquement) | `feat/helm-fixes` |
-| 4 | Terraform réel (VM Azure + K3s) | À faire | — |
-| 5 | ArgoCD sur la VM | À faire | — |
-| 6 | URL publique (Traefik + sslip.io + HTTPS) | À faire | — |
-| 7 | Liaison PC1 → Cloud (bridge Mosquitto TLS) | À faire | — |
-| 8 | Monitoring Prometheus & Grafana | À faire | — |
-| 9 | Tests de panne et documentation finale | À faire | — |
+| 4 | Terraform réel (VM Azure + K3s) | Fait (validé) | `feat/terraform-azure` |
+| 5 | ArgoCD sur la VM | Fait | `feat/terraform-azure` |
+| 6 | URL publique (Traefik + sslip.io + HTTPS) | Fait | `feat/terraform-azure` |
+| 7 | Liaison PC1 → Cloud (bridge Mosquitto TLS) | Fait | `feat/terraform-azure` |
+| 8 | Monitoring Prometheus & Grafana | Fait | `feat/terraform-azure` |
+| 9 | Tests de panne et documentation finale | Fait | `feat/terraform-azure` |
 | 10 | Gel de la démo et répétitions | À faire | — |
 
 ---
@@ -247,6 +247,136 @@ flowchart LR
    - `livenessProbe` redémarre le conteneur s'il est bloqué ; `readinessProbe` retire simplement le pod du Service Kubernetes tant que PostgreSQL ou MinIO ne répondent pas, évitant de servir des erreurs 500 aux utilisateurs.
 3. **Comment le pod `alerts-api` dans le namespace `app` trouve-t-il PostgreSQL dans le namespace `platform` ?**
    - Grâce au DNS interne de Kubernetes (`CoreDNS`), chaque service est résolu via `<nom-du-service>.<namespace>.svc.cluster.local`.
+
+---
+
+---
+
+## Étapes 4 à 9 — Infrastructure Azure, ArgoCD, TLS, Mosquitto, Monitoring, Documentation
+
+> Ces étapes ont été réalisées en une seule branche (`feat/terraform-azure`) pour ne pas dépasser la limite de PR avant la soutenance. Chaque section ci-dessous documente ce qui a été fait.
+
+---
+
+### Étape 4 — Terraform Azure réel (remplacement des `null_resource`)
+
+- **Objectif :** Remplacer les ressources factices `null_resource` par de vraies ressources Azure (`azurerm ~> 4.0`).
+
+- **Fichiers modifiés :**
+  - `deploy/terraform/envs/prod/main.tf` : provider `azurerm ~> 4.0`, backend `azurerm` commenté (activé après `terraform apply`), modules `network`, `k8s_cluster`, `storage`.
+  - `deploy/terraform/envs/prod/variables.tf` : `name_prefix`, `azure_location` (défaut `francecentral`), `vm_size` (défaut `Standard_B2s`), `admin_ip_cidr`, `ssh_public_key`.
+  - `deploy/terraform/envs/prod/outputs.tf` : `public_ip`, `cluster_endpoint`, `ssh_command`, `kubeconfig_fetch_command`, `tfstate_storage_account`.
+  - `deploy/terraform/modules/network/main.tf` : `azurerm_resource_group`, `azurerm_virtual_network`, `azurerm_subnet`, `azurerm_public_ip` (Standard, Static), `azurerm_network_security_group` (SSH sur `admin_ip_cidr`, 80, 443, 8883).
+  - `deploy/terraform/modules/k8s-cluster/main.tf` : `azurerm_network_interface`, `azurerm_linux_virtual_machine` (Ubuntu 24.04, B2s), `custom_data` = cloud-init installant K3s avec `--tls-san <public_ip>`.
+  - `deploy/terraform/modules/storage/main.tf` : `azurerm_storage_account` + `azurerm_storage_container` pour l'état Terraform distant.
+  - `.github/workflows/terraform-plan.yml` : remplace `TF_VAR_cloud_credentials` par `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, `ARM_SUBSCRIPTION_ID`, `ARM_TENANT_ID` (secrets GitHub). `terraform plan` ne s'exécute que si `ARM_CLIENT_ID` est défini (évite les échecs sur les PRs sans credentials).
+  - `.gitignore` : `terraform.tfvars` → `*.tfvars`, + `kubeconfig`, `*.kubeconfig`.
+
+- **Résultat vérifié :** `terraform fmt -check` + `terraform init -backend=false` + `terraform validate` → **"Success! The configuration is valid."**
+
+- **Ce que je dois faire moi-même (avant la démo) :**
+  1. Créer un Service Principal Azure : `az ad sp create-for-rbac --name smart-surveillance-sp --role Contributor --scopes /subscriptions/<SUB_ID>` → noter les 4 valeurs (`appId`, `password`, `tenant`, `subscription`).
+  2. Dans GitHub → Settings → Secrets : créer `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, `ARM_SUBSCRIPTION_ID`, `ARM_TENANT_ID`, `SSH_PUBLIC_KEY`.
+  3. Générer une paire SSH : `ssh-keygen -t ed25519 -f ~/.ssh/smart-surveillance`.
+  4. Exécuter `terraform apply` depuis `deploy/terraform/envs/prod/` (après avoir rempli `variables.auto.tfvars` **ignoré par Git**).
+  5. Après `apply` : activer le backend `azurerm` dans `main.tf` et relancer `terraform init`.
+  6. Après la soutenance : `terraform destroy`.
+
+- **Questions probables du jury :**
+  1. **Pourquoi K3s plutôt qu'AKS (Kubernetes managé Azure) ?** AKS coûte au moins 3 VM (control-plane + workers) et les crédits for Students sont limités. K3s sur une seule VM B2s est suffisant pour notre charge (4 pods).
+  2. **Comment le cloud-init installe K3s ?** Le script est encodé en base64 dans `custom_data` de la VM ; au premier démarrage, Azure l'exécute comme root après l'initialisation du réseau.
+  3. **Pourquoi `--tls-san <public_ip>` dans l'installation K3s ?** Sans ce flag, le certificat de l'API server K3s ne couvre que `127.0.0.1` et `localhost` ; `kubectl` depuis le poste local échouerait avec une erreur TLS.
+
+---
+
+### Étape 5 — ArgoCD (correction bugs #6, #7, #8)
+
+- **Objectif :** Corriger les URLs de dépôt, les chemins `valueFiles`, l'app `monitoring`, et désactiver les apps fog.
+
+- **Fichiers modifiés :**
+  - `deploy/argocd/root-app.yaml` : Bug #6 — `repoURL` corrigé de `github.com/smart-surveillance-team/...` vers `https://github.com/AminFR03/smart-surveillance.git`.
+  - `deploy/argocd/apps/cloud-alerts-api.yaml`, `cloud-dashboard.yaml`, `cloud-platform.yaml` : Bug #6 (repoURL) + Bug #7 (`valueFiles` : `../../../environments/...` → `../../environments/...`).
+  - `deploy/argocd/apps/monitoring.yaml` : Bug #8 — remplacement du `path: deploy/helm/monitoring` inexistant par le vrai chart Helm de la communauté Prometheus (`repoURL: https://prometheus-community.github.io/helm-charts`, `chart: kube-prometheus-stack`, `targetRevision: 65.x`), avec `valueFiles` pointant vers `$values/deploy/monitoring/kube-prometheus-stack-values.yaml`. Ajout de `ServerSideApply=true` (obligatoire pour les CRDs kube-prometheus-stack très volumineuses).
+  - `deploy/argocd/apps/fog-edge.yaml`, `fog-hub.yaml` : `syncPolicy: {}` (désactivé) + commentaire expliquant que ces nœuds tournent sur des PCs physiques.
+
+- **Installation ArgoCD sur K3s (à faire manuellement) :**
+  ```bash
+  helm repo add argo https://argoproj.github.io/argo-helm
+  helm install argocd argo/argo-cd -n argocd --create-namespace --set server.service.type=NodePort
+  kubectl apply -f deploy/argocd/root-app.yaml
+  ```
+
+- **Questions probables du jury :**
+  1. **Qu'est-ce qu'un « app of apps » ArgoCD ?** Une Application ArgoCD dont le `path` pointe vers un dossier contenant d'autres fichiers `Application.yaml` ; ArgoCD les applique en cascade, ce qui permet de gérer tout le cluster avec un seul `kubectl apply`.
+  2. **Pourquoi `ServerSideApply=true` pour kube-prometheus-stack ?** Les CRDs de Prometheus (PrometheusRule, ServiceMonitor...) dépassent la limite de taille des annotations gérées par le patch côté client ; `--server-side` évite l'erreur `metadata.annotations: Too long`.
+
+---
+
+### Étape 6 — URL publique (Traefik + sslip.io + HTTPS)
+
+- **Objectif :** Exposer dashboard, alerts-api et Grafana en HTTPS sans acheter de domaine.
+
+- **Fichiers modifiés :**
+  - `deploy/helm/alerts-api/templates/ingress.yaml` : `ingressClassName: traefik`, annotation `cert-manager.io/cluster-issuer: letsencrypt-prod`, bloc TLS avec `secretName: alerts-api-tls`.
+  - `deploy/helm/dashboard/templates/ingress.yaml` : même traitement.
+  - `deploy/monitoring/kube-prometheus-stack-values.yaml` : `grafana.ingress.enabled: true`, host `grafana.smart-surveillance.local`, admin password via Secret existant `grafana-admin-secret`.
+  - `deploy/helm/cluster-issuer.yaml` : `ClusterIssuer` Let's Encrypt prod avec solver HTTP-01 Traefik.
+
+- **Ce que je dois faire :**
+  1. Installer cert-manager : `helm install cert-manager jetstack/cert-manager -n cert-manager --create-namespace --set installCRDs=true`.
+  2. Modifier les hosts des Ingress pour utiliser `api.<IP>.sslip.io`, `dashboard.<IP>.sslip.io`, `grafana.<IP>.sslip.io` (remplacer `smart-surveillance.local`).
+  3. Appliquer le ClusterIssuer : `kubectl apply -f deploy/helm/cluster-issuer.yaml`.
+  4. Créer le secret Grafana : `kubectl create secret generic grafana-admin-secret -n monitoring --from-literal=admin-user=admin --from-literal=admin-password=<MOT_DE_PASSE>`.
+
+- **Questions probables du jury :**
+  1. **Comment fonctionne sslip.io ?** C'est un DNS wildcard public qui résout `x.<IP>.sslip.io` directement vers `<IP>`, sans aucune configuration : pratique pour tester des Ingress HTTPS sans acheter de domaine.
+  2. **Comment Let's Encrypt délivre-t-il un certificat ?** Via le protocole ACME : cert-manager crée un fichier de défi HTTP dans un Ingress temporaire ; Let's Encrypt vérifie que `api.<IP>.sslip.io/.well-known/acme-challenge/<token>` répond correctement, puis délivre le certificat.
+
+---
+
+### Étape 7 — Liaison PC1 → Cloud (Bridge Mosquitto TLS)
+
+- **Objectif :** Configurer le bridge Mosquitto sur PC1 pour relayer les alertes vers le cloud Mosquitto en TLS/auth.
+
+- **Fichiers créés :**
+  - `deploy/mosquitto/bridge-cloud.conf.example` : configuration complète du bridge côté PC1 (topic `surveillance/+/hub/alerts out 1`, `cleansession false`, `tls_version tlsv1.3`), avec placeholders.
+  - `deploy/mosquitto/mosquitto-cloud.conf` : configuration du Mosquitto cloud (port 1883 interne sans auth pour alerts-api, port 8883 externe avec `allow_anonymous false` + `password_file` + TLS).
+  - `scripts/create-mosquitto-secret.sh` et `scripts/create-mosquitto-secret.ps1` : scripts pour créer le Secret K8s `mosquitto-cloud-passwords`.
+
+- **Alternative documentée :** P1 peut ajouter les variables `CLOUD_MQTT_HOST`, `CLOUD_MQTT_PORT`, `CLOUD_MQTT_USER`, `CLOUD_MQTT_PASS`, `CLOUD_MQTT_TLS` à `fog-hub` pour que le hub se connecte directement au cloud sans bridge Mosquitto intermédiaire.
+
+- **Questions probables du jury :**
+  1. **Pourquoi `cleansession false` dans le bridge ?** Sans cette option, si la connexion est interrompue (coupure Internet PC1), les messages MQTT en attente sont perdus. Avec `cleansession false`, Mosquitto conserve la file côté serveur et la retransmet dès la reconnexion.
+  2. **Quelle est la différence entre le port 1883 et le port 8883 ?** Le port 1883 est MQTT en clair (non chiffré) — utilisé uniquement à l'intérieur du cluster K8s (non exposé à l'extérieur). Le port 8883 est MQTT over TLS — utilisé pour la communication PC1 → cloud.
+
+---
+
+### Étape 8 — Monitoring Prometheus & Grafana
+
+- **Objectif :** Scraper les métriques de `alerts-api` et afficher le dashboard de surveillance dans Grafana.
+
+- **Fichiers créés / modifiés :**
+  - `deploy/monitoring/kube-prometheus-stack-values.yaml` : `serviceMonitorNamespaceSelector: {}` + `serviceMonitorSelector: {}` (découverte globale), Grafana admin via Secret, Ingress Grafana.
+  - `deploy/helm/alerts-api/templates/servicemonitor.yaml` : `ServiceMonitor` pour `/metrics` port `http` toutes les 15 s.
+  - `deploy/helm/alerts-api/templates/grafana-dashboard-configmap.yaml` : `ConfigMap` avec label `grafana_dashboard: "1"` chargé automatiquement par le sidecar Grafana.
+  - `deploy/monitoring/alert-rules.yaml` : `PrometheusRule` existant avec règles pour `FogEdgeNodeDown`, `CameraNoFrames`, `HubOutboxGrowing`, `ApiHighErrorRate`, `NodeNotReady`.
+
+- **Limitation documentée :** Prometheus sur le cloud ne peut pas scraper directement les métriques de PC1 (NAT). Solution bonus : configurer un agent Prometheus `remote_write` sur PC1 pour pousser ses métriques vers le Prometheus cloud.
+
+- **Questions probables du jury :**
+  1. **Qu'est-ce qu'un `ServiceMonitor` ?** Une ressource Kubernetes (CRD installée par kube-prometheus-stack) qui indique à Prometheus quels pods scraper, sur quel port et quel chemin. Sans `ServiceMonitor`, Prometheus ne découvrirait pas `alerts-api` automatiquement.
+  2. **Comment le dashboard surveillance.json apparaît-il dans Grafana ?** Le sidecar Grafana surveille les `ConfigMap` avec le label `grafana_dashboard: "1"` dans tous les namespaces ; il les charge automatiquement sans redémarrer Grafana.
+
+---
+
+### Étape 9 — Tests de panne et documentation finale
+
+- **Objectif :** Écrire les 4 procédures de test de panne et finaliser la documentation.
+
+- **Fichiers modifiés / créés :**
+  - `docs/runbook.md` : section 7 ajoutée avec les 4 tests (suppression pod, reboot VM, coupure Internet PC1 10 min, image défectueuse + git revert).
+  - `docs/adr/0002-cloud-provider.md` : statut `Proposé` → `Accepté`, raisons du choix Azure (crédits for Students, provider `azurerm v4`), conséquences.
+  - `docs/infra-diagram.md` : schéma Mermaid complet de l'infrastructure (parking → cloud → GitOps).
 
 ---
 

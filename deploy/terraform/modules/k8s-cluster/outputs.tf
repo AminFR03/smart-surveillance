@@ -1,10 +1,7 @@
-output "kubeconfig" {
-  description = "Kubeconfig for the cluster"
-  value       = null_resource.cluster_placeholder.id
-  sensitive   = true
+output "vm_id" {
+  value = azurerm_linux_virtual_machine.this.id
 }
 
 output "cluster_endpoint" {
-  description = "API endpoint of the cluster"
-  value       = "https://cluster.example.internal:6443"
+  value = "https://${var.public_ip_address}:6443"
 }
