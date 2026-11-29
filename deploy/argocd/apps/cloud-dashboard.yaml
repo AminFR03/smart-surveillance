@@ -6,12 +6,12 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/smart-surveillance-team/smart-surveillance.git
+    repoURL: https://github.com/AminFR03/smart-surveillance.git
     targetRevision: main
     path: deploy/helm/dashboard
     helm:
       valueFiles:
-        - ../../../environments/prod/values-dashboard.yaml
+        - ../../environments/prod/values-dashboard.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: app
@@ -19,3 +19,5 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

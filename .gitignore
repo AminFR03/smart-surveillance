@@ -47,7 +47,9 @@ Thumbs.db
 *.tfstate.*
 .terraform/
 .terraform.lock.hcl
-terraform.tfvars
+*.tfvars
+kubeconfig
+*.kubeconfig
 
 # Docker
 *.log
@@ -55,3 +57,7 @@ terraform.tfvars
 # Fichiers personnels (gardés sur le PC, hors du dépôt)
 projet-smart-surveillance.md
 docs/PRESENTATION-PROF.pdf
+
+# YOLO model weights
+*.pt
+*.pth

@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/smart-surveillance-team/smart-surveillance.git
+    repoURL: https://github.com/AminFR03/smart-surveillance.git
     targetRevision: main
     path: deploy/argocd/apps
   destination:

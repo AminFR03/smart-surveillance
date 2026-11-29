@@ -1,4 +1,4 @@
-# kube-prometheus-stack - minimal values for a dev/student cluster
+# kube-prometheus-stack — minimal values for a 2 vCPU / 4 GB VM (Azure B2s)
 
 prometheus:
   prometheusSpec:
@@ -10,14 +10,29 @@ prometheus:
       limits:
         cpu: 500m
         memory: 1Gi
+    # Pick up PrometheusRule & ServiceMonitor from all namespaces
+    ruleNamespaceSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    serviceMonitorSelector: {}
 
 grafana:
-  adminPassword: changeme   # override via Secret in production
+  # Admin password stored in a pre-created Secret (never hardcoded in Git)
+  admin:
+    existingSecret: grafana-admin-secret  # pragma: allowlist secret  # kubectl create secret generic grafana-admin-secret -n monitoring --from-literal=admin-user=admin --from-literal=admin-password=<CHANGE_ME>
+    userKey: admin-user  # pragma: allowlist secret
+    passwordKey: admin-password  # pragma: allowlist secret
   sidecar:
     dashboards:
       enabled: true
       label: grafana_dashboard
       labelValue: "1"
+      searchNamespace: ALL
+  ingress:
+    enabled: true
+    hosts:
+      - grafana.smart-surveillance.local
+    path: /
+    pathType: Prefix
   resources:
     requests:
       cpu: 100m

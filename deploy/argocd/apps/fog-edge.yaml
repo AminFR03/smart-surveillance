@@ -1,3 +1,6 @@
+# fog-edge runs on physical parking PCs (PC2/PC3), NOT in the cloud cluster.
+# This app is kept here for documentation but syncPolicy is disabled.
+# To deploy fog-edge, follow docs/runbook.md § Installation fog-edge.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -6,8 +9,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/VOTRE_ORG/smart-surveillance
-    targetRevision: HEAD
+    repoURL: https://github.com/AminFR03/smart-surveillance.git
+    targetRevision: main
     path: deploy/helm/fog-edge
     helm:
       valueFiles:
@@ -15,8 +18,5 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: fog
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-
+  # NO automated sync: fog-edge runs on physical on-premises PCs, not in the cloud cluster.
+  syncPolicy: {}

@@ -1,9 +1,7 @@
-output "bucket_name" {
-  description = "Name of the created storage bucket"
-  value       = "${var.name_prefix}-alerts"
+output "storage_account_name" {
+  value = azurerm_storage_account.tfstate.name
 }
 
-output "bucket_endpoint" {
-  description = "Endpoint URL for the storage"
-  value       = "https://storage.example.internal"
+output "container_name" {
+  value = azurerm_storage_container.tfstate.name
 }
