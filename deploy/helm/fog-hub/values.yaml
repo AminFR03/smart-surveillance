@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/VOTRE_ORG/fog-hub
+  repository: ghcr.io/aminfr03/fog-hub
   pullPolicy: IfNotPresent
   tag: latest
 
@@ -26,4 +26,3 @@ persistence:
   enabled: true
   size: 20Gi
   storageClass: ""
-

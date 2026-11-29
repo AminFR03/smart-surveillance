@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/smart-surveillance-team/dashboard
+  repository: ghcr.io/aminfr03/dashboard
   tag: latest
   pullPolicy: IfNotPresent
 
