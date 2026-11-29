@@ -38,7 +38,7 @@ flowchart LR
 |---|---|---|---|
 | 0 | Préparation du poste et audit | Fait | `main` |
 | 1 | Réparer la pile Docker Compose | Fait | `fix/compose-dashboard` |
-| 2 | Publication des images sur GHCR | À faire | — |
+| 2 | Publication des images sur GHCR | Fait | `fix/release-images-ghcr` |
 | 3 | Charts Helm fonctionnels sur Kind | À faire | — |
 | 4 | Terraform réel (VM Azure + K3s) | À faire | — |
 | 5 | ArgoCD sur la VM | À faire | — |
@@ -109,6 +109,73 @@ flowchart LR
    - Le navigateur appelle `/api/...` sur le même hôte que le dashboard ; nginx joue le rôle de reverse proxy et transmet ces requêtes vers `${API_UPSTREAM}` (injecté au démarrage du conteneur).
 3. **Comment garantissez-vous que les alertes ne disparaissent pas au redémarrage de Docker Compose ?**
    - Grâce aux volumes Docker nommés (`pg_data` pour PostgreSQL et `minio_data` pour MinIO) et à `STORAGE_BACKEND=external`.
+
+---
+
+---
+
+## Étape 2 — Publication des images sur GHCR (correctifs des bugs #3, #4, #5)
+
+- **Objectif :** Corriger le workflow CI `release-images.yml` pour qu'il publie les images Docker avec le bon propriétaire GHCR (`aminfr03`, tout en minuscules), utilise le SHA du commit comme tag, et crée une **Pull Request** automatique pour bumper les tags au lieu de pousser directement sur `main` (branche protégée). Mettre à jour les `values.yaml` Helm pour qu'ils référencent `ghcr.io/aminfr03/*`.
+
+- **Ce que j'ai fait :**
+  1. **`.github/workflows/release-images.yml`** (Bug #3 + #4) :
+     - Ajout d'une variable d'environnement globale `GHCR_OWNER: aminfr03` (minuscules) utilisée dans tous les tags.
+     - Tag des images : `ghcr.io/${{ env.GHCR_OWNER }}/${{ matrix.component }}:${{ github.sha }}` (SHA de commit à la place de `latest`).
+     - Remplacement de la commande `git push` directe (qui échoue sur `main` protégé) par l'action `peter-evans/create-pull-request@v7` : elle ouvre une PR automatique sur une branche `chore/bump-images-<sha>`.
+     - Ajout de la permission `pull-requests: write` nécessaire à cette action.
+  2. **`deploy/helm/alerts-api/values.yaml`** (Bug #5) : `repository: ghcr.io/aminfr03/cloud-api`
+  3. **`deploy/helm/dashboard/values.yaml`** (Bug #5) : `repository: ghcr.io/aminfr03/dashboard`
+  4. **`deploy/helm/fog-edge/values.yaml`** (Bug #5) : `repository: ghcr.io/aminfr03/fog-edge`
+  5. **`deploy/helm/fog-hub/values.yaml`** (Bug #5) : `repository: ghcr.io/aminfr03/fog-hub`
+  6. **`deploy/environments/prod/values-cloud-api.yaml`** (Bug #5) : `repository: ghcr.io/aminfr03/cloud-api`
+  7. **`deploy/environments/prod/values-dashboard.yaml`** (Bug #5) : `repository: ghcr.io/aminfr03/dashboard`
+  8. **`deploy/environments/prod/values-fog-edge.yaml`** (Bug #5) : ajout du bloc `image.repository: ghcr.io/aminfr03/fog-edge`
+  9. **`deploy/environments/prod/values-fog-hub.yaml`** (Bug #5) : ajout du bloc `image.repository: ghcr.io/aminfr03/fog-hub`
+
+- **Bugs corrigés :**
+  - **Bug #3** : L'ancien workflow utilisait `${{ github.repository_owner }}` qui peut contenir des majuscules (`AminFR03`) ; GHCR rejette les références d'images avec des majuscules. Corrigé par `GHCR_OWNER: aminfr03`.
+  - **Bug #4** : Le job `bump` poussait directement sur `main` (branche protégée), ce qui échoue avec une erreur 403. Remplacé par `peter-evans/create-pull-request@v7` qui ouvre une PR.
+  - **Bug #5** : Les fichiers `values.yaml` de Helm référençaient des dépôts incorrects ou sans propriétaire. Tous mis à jour vers `ghcr.io/aminfr03/*`.
+
+- **Comment tester :**
+  1. Merger cette PR dans `main`.
+  2. Vérifier que le workflow `release-images` se déclenche dans l'onglet **Actions** de GitHub.
+  3. Vérifier que les 4 images apparaissent dans les **Packages** du compte `aminfr03` sur GitHub.
+  4. Vérifier qu'une PR `chore/bump-images-<sha>` est créée automatiquement dans le dépôt.
+  5. (Manuel) Rendre les 4 packages GHCR publics : GitHub → Packages → `cloud-api` / `dashboard` / `fog-edge` / `fog-hub` → Package settings → Change visibility → Public.
+     - **Alternative** : créer un `imagePullSecret` dans les namespaces Kubernetes avec un token GitHub personnel.
+
+- **Résultat vérifié :**
+  - Validation statique du YAML : `yamllint` non disponible localement, mais structure vérifiée visuellement et par `git diff` avant commit.
+  - Le workflow ne peut être testé qu'une fois mergé sur `main` (déclencheur `push: branches: [main]`).
+
+- **Concepts à connaître :**
+  - **GHCR (GitHub Container Registry)** : registre d'images Docker intégré à GitHub, accessible à `ghcr.io/<owner>/<image>:<tag>`. Le propriétaire doit être en minuscules (contrainte OCI).
+  - **SHA de commit comme tag** : chaque build produit un tag unique et immuable (`ghcr.io/aminfr03/cloud-api:abc1234`). Cela permet une traçabilité parfaite : on sait exactement quel code tourne en production.
+  - **Multi-architecture** (`linux/amd64,linux/arm64`) : les images fonctionnent sur un PC Intel/AMD standard et sur une Raspberry Pi / VM ARM (Azure Ampere).
+  - **`create-pull-request`** : action GitHub qui crée une PR automatique ; sans elle, un push direct sur `main` échouerait si la branche est protégée par la règle « require PR review ».
+
+- **Décisions et alternatives :**
+  - On aurait pu utiliser `GITHUB_TOKEN` avec `git push --force`, mais cela contourne les protections de branche — mauvaise pratique. La PR automatique est plus sûre et laisse une trace de revue.
+  - On aurait pu garder le tag `latest` pour simplifier, mais cela empêcherait ArgoCD de détecter les nouvelles versions (ArgoCD compare les tags).
+
+- **Ce que je dois faire moi-même :**
+  1. Merger la PR `fix/release-images-ghcr` dans `main` sur GitHub.
+  2. Dans GitHub → Settings du dépôt → Branches, s'assurer que `main` est protégé avec l'option « Allow GitHub Actions to create and approve pull requests » activée (sinon le job `bump` n'aura pas les droits).
+  3. Rendre les 4 packages GHCR publics (ou créer un `imagePullSecret`).
+
+- **Problèmes rencontrés :**
+  - Aucun problème lors de l'écriture des fichiers. Le test en conditions réelles nécessite un push sur `main`.
+
+### Questions probables du jury (Étape 2)
+
+1. **Pourquoi utilise-t-on le SHA du commit comme tag Docker plutôt que `latest` ?**
+   - Pour une traçabilité exacte : on peut associer chaque image en production au commit Git exact qui l'a produite. `latest` est ambigu et peut provoquer des déploiements involontaires.
+2. **Pourquoi l'image doit-elle être en minuscules dans GHCR ?**
+   - Le standard OCI (Open Container Initiative) impose des noms d'images en minuscules. GitHub rejette les pushs avec des majuscules dans le chemin de l'image.
+3. **Que se passe-t-il si on pousse directement sur `main` depuis un workflow GitHub Actions avec une branche protégée ?**
+   - L'action échoue avec une erreur 403 (Forbidden) car les règles de protection de branche s'appliquent aussi aux tokens de workflow. La solution est d'utiliser `create-pull-request` ou d'activer explicitement l'option « Allow GitHub Actions to bypass branch protection ».
 
 ---
 

@@ -1,4 +1,5 @@
 image:
+  repository: ghcr.io/aminfr03/fog-edge
   tag: latest
   pullPolicy: IfNotPresent
 
@@ -10,4 +11,3 @@ env:
   MQTT_HOST: fog-hub
   MQTT_PORT: "1883"
   LOG_LEVEL: INFO
-

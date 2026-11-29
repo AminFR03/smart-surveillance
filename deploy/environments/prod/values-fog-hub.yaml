@@ -1,4 +1,5 @@
 image:
+  repository: ghcr.io/aminfr03/fog-hub
   tag: latest
   pullPolicy: IfNotPresent
 
@@ -9,4 +10,3 @@ env:
   CLOUD_MQTT_HOST: mosquitto-cloud
   CLOUD_API_URL: http://api:8000
   LOG_LEVEL: INFO
-

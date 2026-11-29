@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/smart-surveillance-team/cloud-api
+  repository: ghcr.io/aminfr03/cloud-api
   tag: latest   # overridden by release-images.yml with the commit SHA
   pullPolicy: IfNotPresent
 
@@ -38,4 +38,4 @@ readinessProbe:
 
 # Env vars injected via ConfigMap + Secret (provided by P1)
 configMapName: cloud-api-config
-secretName: cloud-api-secret
+secretName: cloud-api-secret  # pragma: allowlist secret

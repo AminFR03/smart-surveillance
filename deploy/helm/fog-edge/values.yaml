@@ -1,7 +1,7 @@
 replicaCount: 3
 
 image:
-  repository: ghcr.io/VOTRE_ORG/fog-edge
+  repository: ghcr.io/aminfr03/fog-edge
   pullPolicy: IfNotPresent
   tag: latest
 
@@ -25,4 +25,3 @@ persistence:
   enabled: true
   size: 5Gi
   storageClass: ""
-

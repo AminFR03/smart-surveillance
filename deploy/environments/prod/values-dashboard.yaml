@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/smart-surveillance-team/dashboard
+  repository: ghcr.io/aminfr03/dashboard
   tag: latest   # updated automatically by release-images.yml
 
 replicaCount: 1

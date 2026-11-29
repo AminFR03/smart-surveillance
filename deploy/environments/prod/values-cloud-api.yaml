@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/smart-surveillance-team/cloud-api
+  repository: ghcr.io/aminfr03/cloud-api
   tag: latest   # updated automatically by release-images.yml
 
 replicaCount: 2

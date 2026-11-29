@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
   packages: write
+  pull-requests: write
+
+env:
+  GHCR_OWNER: aminfr03
 
 jobs:
   build:
@@ -37,7 +41,7 @@ jobs:
           context: ${{ matrix.component }}
           push: true
           platforms: linux/amd64,linux/arm64
-          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.component }}:${{ github.sha }}
+          tags: ghcr.io/${{ env.GHCR_OWNER }}/${{ matrix.component }}:${{ github.sha }}
 
   bump:
     needs: build
@@ -51,9 +55,17 @@ jobs:
           yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-dashboard.yaml
           yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-fog-edge.yaml
           yq -i '.image.tag = strenv(TAG)' deploy/environments/prod/values-fog-hub.yaml
-          git config user.name github-actions
-          git config user.email actions@github.com
-          git commit -am "chore(deploy): bump images to ${GITHUB_SHA::7}"
-          git push
         env:
           TAG: ${{ github.sha }}
+
+      - name: Open PR with bumped image tags
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(deploy): bump images to ${{ github.sha }}"
+          branch: chore/bump-images-${{ github.sha }}
+          delete-branch: true
+          title: "chore(deploy): bump images to ${{ github.sha }}"
+          body: |
+            Automated image tag bump after build on `main` (`${{ github.sha }}`).
+            Images pushed to `ghcr.io/aminfr03/*:${{ github.sha }}`.
