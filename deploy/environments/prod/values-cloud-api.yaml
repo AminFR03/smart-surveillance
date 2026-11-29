@@ -1,5 +1,4 @@
 image:
   repository: ghcr.io/aminfr03/cloud-api
-  tag: latest   # updated automatically by release-images.yml
-
+  tag: 6394f00c0c331374cca67834a167c751acd0df4e # updated automatically by release-images.yml
 replicaCount: 2
