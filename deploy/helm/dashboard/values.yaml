@@ -7,8 +7,10 @@ image:
 
 service:
   type: ClusterIP
-  port: 3000
+  port: 8080
   name: http
+
+apiUpstream: http://alerts-api-alerts-api.app.svc.cluster.local:8000
 
 ingress:
   enabled: true
@@ -24,14 +26,14 @@ resources:
 
 livenessProbe:
   httpGet:
-    path: /
-    port: 3000
+    path: /healthz
+    port: 8080
   initialDelaySeconds: 10
   periodSeconds: 15
 
 readinessProbe:
   httpGet:
-    path: /
-    port: 3000
+    path: /healthz
+    port: 8080
   initialDelaySeconds: 5
   periodSeconds: 10

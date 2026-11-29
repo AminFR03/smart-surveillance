@@ -9,4 +9,4 @@ spec:
   ports:
     - name: {{ .Values.service.name }}
       port: {{ .Values.service.port }}
-      targetPort: 3000
+      targetPort: 8080

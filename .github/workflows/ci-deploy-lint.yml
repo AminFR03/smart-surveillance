@@ -14,6 +14,14 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@v4
 
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.16.1/kubeconform-linux-amd64.tar.gz | tar xz -C /usr/local/bin kubeconform
+          kubeconform -v
+
+      - name: Helm dependency build — platform
+        run: helm dependency build deploy/helm/platform/
+
       - name: Helm lint — platform
         run: helm lint deploy/helm/platform/
 
@@ -36,6 +44,10 @@ jobs:
       - name: Kubeconform — alerts-api
         run: |
           helm template deploy/helm/alerts-api/ | kubeconform -strict
+
+      - name: Kubeconform — dashboard
+        run: |
+          helm template deploy/helm/dashboard/ | kubeconform -strict
 
   terraform-validate:
     runs-on: ubuntu-latest
