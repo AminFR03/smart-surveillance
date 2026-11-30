@@ -16,4 +16,6 @@ set "CAM_PORT=8102"
 rem  Fog-hub de SECOURS (hub-2) : en veille, il prend la place du hub du PC1 si
 rem  celui-ci tombe. Mettre 0 pour ne pas le lancer.
 set "HUB_SECOURS=1"
+set "HUB_NODE=hub-2"
+set "HUB_PRIORITY=2"
 call "%~dp0_noeud.bat"

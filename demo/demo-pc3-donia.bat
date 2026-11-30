@@ -13,4 +13,9 @@ set "BACKUP=cam-01 cam-02"
 rem  Sa camera s'ouvre dans le navigateur (image en direct, sans les alertes)
 set "CAM=cam-03"
 set "CAM_PORT=8103"
+rem  Fog-hub de SECOURS (hub-3, priorite 3) : en veille, il prend la place si le
+rem  hub du PC1 ET celui d'Amin tombent. Mettre 0 pour ne pas le lancer.
+set "HUB_SECOURS=1"
+set "HUB_NODE=hub-3"
+set "HUB_PRIORITY=3"
 call "%~dp0_noeud.bat"
