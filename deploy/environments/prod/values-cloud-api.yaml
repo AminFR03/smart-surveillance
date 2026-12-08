@@ -1,10 +1,8 @@
 image:
   repository: ghcr.io/aminfr03/cloud-api
-  tag: latest   # updated automatically by release-images.yml
-
+  tag: 33af45bdd2bcc777970d5b1b911f936c9549037b # updated automatically by release-images.yml
 # Deux pods : abonnement MQTT partagé ($share/alerts-api/...) et anti-doublon par event_id.
 replicaCount: 2
-
 # Pas d'URL publique pour l'API : elle accepte POST /alerts sans mot de passe.
 # Le navigateur passe par le dashboard (nginx, lecture seule) ; les alertes arrivent par MQTT.
 # Swagger : kubectl port-forward -n app svc/alerts-api-alerts-api 8000:8000

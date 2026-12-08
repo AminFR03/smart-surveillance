@@ -1,8 +1,7 @@
 image:
   repository: ghcr.io/aminfr03/fog-edge
-  tag: latest
+  tag: 33af45bdd2bcc777970d5b1b911f936c9549037b
   pullPolicy: IfNotPresent
-
 env:
   SITE: parking-nord
   CAMERA_ID: cam-01
