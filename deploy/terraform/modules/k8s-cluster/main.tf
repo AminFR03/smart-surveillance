@@ -48,6 +48,12 @@ resource "azurerm_linux_virtual_machine" "this" {
     curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--tls-san ${var.public_ip_address} --write-kubeconfig-mode 644" sh -
   EOF
   )
+
+  # custom_data ne sert qu'au 1er démarrage et Azure ne le renvoie pas (ex. après un import) :
+  # sans ceci, Terraform voudrait recréer la VM (et K3s) pour rien.
+  lifecycle {
+    ignore_changes = [custom_data]
+  }
 }
 
 # Arrêt automatique chaque soir : une VM arrêtée (désallouée) ne consomme plus le crédit
