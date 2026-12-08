@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/aminfr03/dashboard
-  tag: 33af45bdd2bcc777970d5b1b911f936c9549037b # SHA set by release-images.yml, not a secret  # pragma: allowlist secret
+  tag: 251c4b7ed0a40a648cd7b1b9d3d83a6f7e2099d1 # SHA set by release-images.yml, not a secret  # pragma: allowlist secret
 replicaCount: 1
 # L'IP publique dans le nom d'hôte est mise à jour par scripts/set-public-ip.ps1.
 ingress:

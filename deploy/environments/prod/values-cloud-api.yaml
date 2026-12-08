@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/aminfr03/cloud-api
-  tag: 33af45bdd2bcc777970d5b1b911f936c9549037b # SHA set by release-images.yml, not a secret  # pragma: allowlist secret
+  tag: 251c4b7ed0a40a648cd7b1b9d3d83a6f7e2099d1 # SHA set by release-images.yml, not a secret  # pragma: allowlist secret
 # Deux pods : abonnement MQTT partagé ($share/alerts-api/...) et anti-doublon par event_id.
 replicaCount: 2
 # Pas d'URL publique pour l'API : elle accepte POST /alerts sans mot de passe.

@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/aminfr03/fog-edge
-  tag: 33af45bdd2bcc777970d5b1b911f936c9549037b
+  tag: 251c4b7ed0a40a648cd7b1b9d3d83a6f7e2099d1
   pullPolicy: IfNotPresent
 env:
   SITE: parking-nord
