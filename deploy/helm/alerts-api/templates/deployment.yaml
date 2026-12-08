@@ -14,6 +14,10 @@ spec:
       labels:
         app: alerts-api
     spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: alerts-api
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"

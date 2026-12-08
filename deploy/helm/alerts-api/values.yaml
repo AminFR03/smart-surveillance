@@ -40,3 +40,6 @@ readinessProbe:
 # Env vars injected via ConfigMap + Secret (provided by P1)
 configMapName: cloud-api-config
 secretName: cloud-api-secret  # pragma: allowlist secret
+
+# Secret(s) pour tirer des images privées (ex. [{name: ghcr-pull}]). Vide = images publiques.
+imagePullSecrets: []

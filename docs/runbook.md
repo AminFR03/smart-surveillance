@@ -88,6 +88,20 @@ Copier `$HOME\.smart-surveillance\secrets.env` sur le PC1, puis :
 Le Mosquitto local du PC1 recopie `surveillance/+/hub/alerts` vers le cloud (TLS 8883 +
 mot de passe). Les `.bat` de démo réutilisent ce conteneur `mosquitto` tel quel.
 
+### Images privées (GHCR)
+
+Si les paquets `ghcr.io/aminfr03/*` sont privés, les pods restent en `ImagePullBackOff` (401).
+Créer un token GitHub *classic* avec le seul droit `read:packages`, puis :
+
+```powershell
+$env:KUBECONFIG = "$HOME\.kube\smart-surveillance-azure.yaml"
+kubectl create secret docker-registry ghcr-pull -n app --docker-server=ghcr.io `
+  --docker-username=<ton-login-github> --docker-password=<le-token>  # pragma: allowlist secret
+```
+
+Les valeurs prod utilisent déjà `imagePullSecrets: [{name: ghcr-pull}]`. Si les paquets
+deviennent publics, ce secret ne gêne pas.
+
 ### Économiser le crédit
 
 La VM est en `denmarkeast` (seule région « Azure for Students » avec du quota en série B) et

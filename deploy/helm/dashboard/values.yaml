@@ -38,3 +38,6 @@ readinessProbe:
     port: 8080
   initialDelaySeconds: 5
   periodSeconds: 10
+
+# Secret(s) pour tirer des images privées (ex. [{name: ghcr-pull}]). Vide = images publiques.
+imagePullSecrets: []
