@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - "deploy/**"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/**"
 
 jobs:
   helm-lint:
@@ -37,17 +41,18 @@ jobs:
       - name: Helm lint — fog-hub
         run: helm lint deploy/helm/fog-hub/
 
-      - name: Kubeconform — platform
+      # Rendu avec les valeurs de prod (ce que déploie ArgoCD). Les ressources des CRD
+      # (Certificate, ServiceMonitor) n'ont pas de schéma intégré : on les ignore.
+      - name: Kubeconform — platform, alerts-api, dashboard (valeurs prod)
         run: |
-          helm template deploy/helm/platform/ | kubeconform -strict
+          helm template platform deploy/helm/platform/ -f deploy/environments/prod/values-platform.yaml             | kubeconform -strict -summary -ignore-missing-schemas
+          helm template alerts-api deploy/helm/alerts-api/ -f deploy/environments/prod/values-cloud-api.yaml             | kubeconform -strict -summary -ignore-missing-schemas
+          helm template dashboard deploy/helm/dashboard/ -f deploy/environments/prod/values-dashboard.yaml             | kubeconform -strict -summary -ignore-missing-schemas
 
-      - name: Kubeconform — alerts-api
+      - name: Kubeconform — monitoring et cluster (kustomize)
         run: |
-          helm template deploy/helm/alerts-api/ | kubeconform -strict
-
-      - name: Kubeconform — dashboard
-        run: |
-          helm template deploy/helm/dashboard/ | kubeconform -strict
+          kubectl kustomize deploy/monitoring | kubeconform -strict -summary -ignore-missing-schemas
+          kubeconform -strict -summary -ignore-missing-schemas deploy/cluster/ deploy/argocd/
 
   terraform-validate:
     runs-on: ubuntu-latest

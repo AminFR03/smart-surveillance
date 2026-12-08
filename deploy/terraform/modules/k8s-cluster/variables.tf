@@ -38,3 +38,8 @@ variable "ssh_public_key" {
   description = "SSH public key for azureuser"
   type        = string
 }
+
+variable "auto_shutdown_time" {
+  description = "Daily automatic stop time (HHMM, W. Central Africa Standard Time = Tunis)"
+  type        = string
+}

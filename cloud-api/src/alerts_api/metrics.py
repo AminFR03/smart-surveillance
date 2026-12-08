@@ -26,6 +26,12 @@ class Metrics:
             ["source"],
             registry=self.registry,
         )
+        self.alerts_by_type = Counter(
+            "alerts_by_type_total",
+            "Alertes enregistrées, par type d'événement et par gravité (tableau Grafana)",
+            ["event_type", "severity"],
+            registry=self.registry,
+        )
         self.ingest_seconds = Histogram(
             "ingest_seconds",
             "Durée de traitement d'un événement d'alerte",
@@ -34,9 +40,17 @@ class Metrics:
             registry=self.registry,
         )
 
-    def record_outcome(self, source: str, outcome: IngestOutcome) -> None:
+    def record_outcome(
+        self,
+        source: str,
+        outcome: IngestOutcome,
+        event_type: str | None = None,
+        severity: str | None = None,
+    ) -> None:
         if outcome is IngestOutcome.STORED:
             self.alerts_received.labels(source=source).inc()
+            if event_type is not None and severity is not None:
+                self.alerts_by_type.labels(event_type=event_type, severity=severity).inc()
         else:
             self.alerts_duplicate.labels(source=source).inc()
 

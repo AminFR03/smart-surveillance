@@ -9,6 +9,6 @@ variable "azure_location" {
 }
 
 variable "admin_ip_cidr" {
-  description = "CIDR allowed for SSH (port 22), e.g. 1.2.3.4/32"
+  description = "CIDR allowed for SSH (22) and the Kubernetes API (6443), e.g. 1.2.3.4/32"
   type        = string
 }

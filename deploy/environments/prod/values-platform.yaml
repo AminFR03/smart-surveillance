@@ -1,12 +1,17 @@
-# Prod overrides
+# Prod (VM Azure + K3s). L'IP publique dans les noms d'hôte est mise à jour par
+# scripts/set-public-ip.ps1 après `terraform apply`.
+mosquitto:
+  external:
+    enabled: true
+    host: mqtt.9.205.251.23.sslip.io
+
 postgresql:
   persistence:
     size: 5Gi
-  auth:
-    existingSecret: platform-postgres-secret  # pragma: allowlist secret
 
 minio:
   persistence:
-    size: 20Gi
-  auth:
-    existingSecret: platform-minio-secret  # pragma: allowlist secret
+    size: 10Gi
+  ingress:
+    enabled: true
+    host: minio.9.205.251.23.sslip.io

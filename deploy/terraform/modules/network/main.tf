@@ -43,6 +43,18 @@ resource "azurerm_network_security_group" "this" {
   }
 
   security_rule {
+    name                       = "AllowKubeAPI"
+    priority                   = 105
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "6443"
+    source_address_prefix      = var.admin_ip_cidr
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
     name                       = "AllowHTTP"
     priority                   = 110
     direction                  = "Inbound"

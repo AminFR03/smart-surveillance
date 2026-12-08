@@ -1,73 +1,59 @@
+# Règles d'alerte Prometheus du cluster cloud.
+# Les nœuds fog (PC du parking) sont derrière un NAT : le Prometheus du cloud ne peut pas
+# les interroger. Leurs pannes sont gérées sur place (heartbeat, reprise de caméra, hub de
+# secours) ; ici on surveille ce qui tourne dans le cloud.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: smart-surveillance-alerts
-  namespace: monitoring
-  labels:
-    release: kube-prometheus-stack
 spec:
   groups:
-    - name: fog-edge
-      rules:
-        - alert: FogEdgeNodeDown
-          expr: up{job="fog-edge"} == 0
-          for: 2m
-          labels:
-            severity: critical
-          annotations:
-            summary: "Nœud fog-edge arrêté"
-            description: "Le job {{ $labels.job }} sur {{ $labels.instance }} est indisponible depuis plus de 2 minutes."
-
-        - alert: CameraNoFrames
-          expr: rate(frames_processed_total[30s]) == 0
-          for: 30s
-          labels:
-            severity: warning
-          annotations:
-            summary: "Caméra sans images depuis 30 s"
-            description: "Le nœud {{ $labels.instance }} ne traite plus aucune image."
-
-        - alert: EdgeOutboxGrowing
-          expr: outbox_size{job="fog-edge"} > 10 and deriv(outbox_size{job="fog-edge"}[10m]) > 0
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Outbox de l'edge en croissance"
-            description: "outbox_size={{ $value }}. Le hub est peut-être injoignable."
-
-    - name: fog-hub
-      rules:
-        - alert: FogHubDown
-          expr: up{job="fog-hub"} == 0
-          for: 2m
-          labels:
-            severity: critical
-          annotations:
-            summary: "Nœud fog-hub arrêté"
-            description: "Le hub {{ $labels.instance }} est indisponible depuis plus de 2 minutes."
-
-        - alert: HubOutboxGrowing
-          expr: outbox_size{job="fog-hub"} > 10 and deriv(outbox_size{job="fog-hub"}[10m]) > 0
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Outbox du hub en croissance (cloud injoignable)"
-            description: "outbox_size={{ $value }}."
-
     - name: cloud-api
       rules:
-        - alert: ApiHighErrorRate
-          expr: |
-            rate(http_requests_total{status=~"5.."}[5m]) /
-            rate(http_requests_total[5m]) > 0.05
+        - alert: AlertsApiDown
+          expr: absent(up{namespace="app"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "alerts-api ne répond plus"
+            description: "Aucun pod alerts-api ne répond sur /metrics depuis 1 minute."
+
+        - alert: AlertsRejected
+          expr: sum(increase(alerts_rejected_total[10m])) > 5
+          labels:
+            severity: warning
+          annotations:
+            summary: "Beaucoup d'alertes rejetées"
+            description: "{{ $value }} messages rejetés en 10 min : un hub envoie peut-être un mauvais contrat."
+
+        - alert: AlertsApiSlowIngest
+          expr: histogram_quantile(0.95, sum by (le) (rate(ingest_seconds_bucket[5m]))) > 1
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: "Taux d'erreurs 5xx élevé sur cloud-api"
-            description: "Plus de 5 % des requêtes API retournent du 5xx sur les 5 dernières minutes."
+            summary: "Traitement des alertes lent"
+            description: "Le p95 du traitement d'une alerte dépasse 1 s (PostgreSQL ou MinIO lent ?)."
+
+    - name: platform
+      rules:
+        - alert: PlatformComponentDown
+          expr: kube_deployment_status_replicas_available{namespace="platform"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.deployment }} est arrêté"
+            description: "Le composant {{ $labels.deployment }} (namespace platform) n'a aucun pod prêt depuis 2 minutes."
+
+        - alert: PodRestartingOften
+          expr: increase(kube_pod_container_status_restarts_total{namespace=~"app|platform"}[15m]) > 3
+          labels:
+            severity: warning
+          annotations:
+            summary: "Le pod {{ $labels.pod }} redémarre en boucle"
+            description: "Plus de 3 redémarrages en 15 minutes."
 
         - alert: NodeNotReady
           expr: kube_node_status_condition{condition="Ready",status="true"} == 0
@@ -76,4 +62,4 @@ spec:
             severity: critical
           annotations:
             summary: "Nœud Kubernetes non prêt"
-            description: "Le nœud {{ $labels.node }} est en état NotReady depuis plus de 2 minutes."
+            description: "Le nœud {{ $labels.node }} est NotReady depuis plus de 2 minutes."

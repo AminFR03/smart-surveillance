@@ -3,3 +3,7 @@ image:
   tag: latest   # updated automatically by release-images.yml
 
 replicaCount: 1
+
+# L'IP publique dans le nom d'hôte est mise à jour par scripts/set-public-ip.ps1.
+ingress:
+  host: dashboard.9.205.251.23.sslip.io

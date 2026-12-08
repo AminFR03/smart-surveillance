@@ -6,6 +6,9 @@ metadata:
     app: postgresql
 spec:
   replicas: 1
+  # Un seul pod à la fois sur le volume persistant (deux PostgreSQL sur les mêmes fichiers = corruption).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: postgresql

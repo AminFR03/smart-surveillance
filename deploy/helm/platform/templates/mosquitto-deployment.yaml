@@ -6,6 +6,9 @@ metadata:
     app: mosquitto
 spec:
   replicas: 1
+  # Un seul pod à la fois sur le volume persistant (pas de RollingUpdate).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: mosquitto
@@ -13,17 +16,52 @@ spec:
     metadata:
       labels:
         app: mosquitto
+      annotations:
+        # Redémarre le pod quand la configuration change.
+        checksum/config: {{ include (print $.Template.BasePath "/mosquitto-configmap.yaml") . | sha256sum }}
     spec:
+      securityContext:
+        # Mosquitto tourne avec l'utilisateur mosquitto (uid/gid 1883) : il doit lire les Secrets.
+        fsGroup: 1883
       containers:
         - name: mosquitto
           image: {{ .Values.mosquitto.image }}
           ports:
             - containerPort: 1883
+              name: mqtt
+            {{- if .Values.mosquitto.external.enabled }}
+            - containerPort: {{ .Values.mosquitto.external.port }}
+              name: mqtts
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: 1883
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 1883
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
           volumeMounts:
             - name: config
               mountPath: /mosquitto/config
             - name: data
               mountPath: /mosquitto/data
+            {{- if .Values.mosquitto.external.enabled }}
+            - name: certs
+              mountPath: /mosquitto/certs
+              readOnly: true
+            - name: passwords
+              mountPath: /mosquitto/passwords
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -31,3 +69,13 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: mosquitto-data
+        {{- if .Values.mosquitto.external.enabled }}
+        - name: certs
+          secret:
+            secretName: mosquitto-tls  # pragma: allowlist secret
+            defaultMode: 0440
+        - name: passwords
+          secret:
+            secretName: {{ .Values.mosquitto.external.passwordSecret }}
+            defaultMode: 0440
+        {{- end }}

@@ -31,6 +31,18 @@ def test_stores_a_valid_message(
     assert repository.exists(UUID(payload["event_id"]))
 
 
+def test_counts_stored_alerts_by_type_and_severity(
+    handler: AlertMessageHandler, services: Services
+) -> None:
+    message = encode(an_event_payload())
+    handler.handle(TOPIC, message)
+    handler.handle(TOPIC, message)  # doublon : ne doit pas être compté deux fois
+
+    rendered = services.metrics.render().decode()
+
+    assert 'alerts_by_type_total{event_type="loitering",severity="suspect"} 1.0' in rendered
+
+
 def test_ignores_a_replayed_message(handler: AlertMessageHandler, services: Services) -> None:
     message = encode(an_event_payload())
     handler.handle(TOPIC, message)

@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}-alerts-api
+  labels:
+    app: alerts-api   # le ServiceMonitor cherche ce label
 spec:
   type: {{ .Values.service.type }}
   selector:

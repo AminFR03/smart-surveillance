@@ -1,24 +1,50 @@
-# kube-prometheus-stack — minimal values for a 2 vCPU / 4 GB VM (Azure B2s)
+# kube-prometheus-stack — valeurs pour une petite VM (Azure B2s : 2 vCPU, 4 Go) avec K3s.
+# L'adresse IP publique dans les noms d'hôte (x.x.x.x.sslip.io) est mise à jour par
+# scripts/set-public-ip.ps1 après `terraform apply`.
+
+# K3s regroupe etcd, scheduler, controller-manager et kube-proxy dans un seul binaire :
+# ces cibles ne sont pas joignables et donneraient de fausses alertes "TargetDown".
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# Les alertes sont visibles dans Prometheus et Grafana ; pas besoin d'Alertmanager
+# (pas d'e-mail ni de SMS dans le périmètre). On économise ~150 Mo de RAM.
+alertmanager:
+  enabled: false
 
 prometheus:
   prometheusSpec:
     retention: 7d
     resources:
       requests:
-        cpu: 200m
-        memory: 512Mi
+        cpu: 100m
+        memory: 400Mi
       limits:
-        cpu: 500m
         memory: 1Gi
-    # Pick up PrometheusRule & ServiceMonitor from all namespaces
-    ruleNamespaceSelector: {}
+    # Prendre TOUS les ServiceMonitor et PrometheusRule du cluster, pas seulement ceux qui
+    # portent le label "release" de ce chart.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
     serviceMonitorNamespaceSelector: {}
-    serviceMonitorSelector: {}
+    ruleNamespaceSelector: {}
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
 
 grafana:
-  # Admin password stored in a pre-created Secret (never hardcoded in Git)
+  # Mot de passe admin dans un Secret créé à la main (scripts/create-k8s-secrets.*), jamais dans Git.
   admin:
-    existingSecret: grafana-admin-secret  # pragma: allowlist secret  # kubectl create secret generic grafana-admin-secret -n monitoring --from-literal=admin-user=admin --from-literal=admin-password=<CHANGE_ME>
+    existingSecret: grafana-admin-secret  # pragma: allowlist secret
     userKey: admin-user  # pragma: allowlist secret
     passwordKey: admin-password  # pragma: allowlist secret
   sidecar:
@@ -29,21 +55,31 @@ grafana:
       searchNamespace: ALL
   ingress:
     enabled: true
+    ingressClassName: traefik
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
     hosts:
-      - grafana.smart-surveillance.local
+      - grafana.9.205.251.23.sslip.io
     path: /
-    pathType: Prefix
+    tls:
+      - secretName: grafana-tls  # pragma: allowlist secret
+        hosts:
+          - grafana.9.205.251.23.sslip.io
   resources:
     requests:
-      cpu: 100m
-      memory: 256Mi
+      cpu: 50m
+      memory: 192Mi
     limits:
-      cpu: 200m
-      memory: 512Mi
+      memory: 384Mi
 
-alertmanager:
-  alertmanagerSpec:
-    resources:
-      requests:
-        cpu: 50m
-        memory: 128Mi
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi

@@ -111,5 +111,5 @@ def ingest_event(
         result = ingest(event.to_new_alert())
     finally:
         metrics.ingest_seconds.labels(source=source).observe(time.perf_counter() - started)
-    metrics.record_outcome(source, result.outcome)
+    metrics.record_outcome(source, result.outcome, event.event_type, event.severity)
     return result

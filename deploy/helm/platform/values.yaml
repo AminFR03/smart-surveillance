@@ -1,10 +1,20 @@
-# Mosquitto — custom Deployment
+# Mosquitto — courtier MQTT du cloud
 mosquitto:
-  image: eclipse-mosquitto:2
+  image: eclipse-mosquitto:2.0.20
   persistence:
     size: 1Gi
+  # Port 1883 : interne au cluster, sans mot de passe (alerts-api).
+  # Port 8883 (external) : exposé sur internet pour le bridge du PC1, TLS + mot de passe.
+  external:
+    enabled: false
+    host: mqtt.127.0.0.1.sslip.io
+    port: 8883
+    # ClusterIssuer cert-manager qui signe le certificat TLS (selfsigned sur Kind)
+    issuer: letsencrypt-prod
+    # Secret avec la clé "passwords" (format mosquitto_passwd), créé par scripts/create-k8s-secrets.*
+    passwordSecret: mosquitto-cloud-passwords  # pragma: allowlist secret
 
-# PostgreSQL (official image, replaces Bitnami subchart)
+# PostgreSQL (image officielle)
 postgresql:
   image: postgres:16
   auth:
@@ -14,12 +24,20 @@ postgresql:
   persistence:
     size: 2Gi
 
-# MinIO (official image, replaces Bitnami subchart)
+# MinIO — photos des alertes.
+# MinIO ne publie plus d'images gratuites (quay.io/minio/minio : 401, minio/minio : 404
+# depuis fin 2025). On prend l'image maintenue par Chainguard (gratuite pour le tag latest),
+# la même que les tests d'intégration de cloud-api.
 minio:
-  image: quay.io/minio/minio
+  image: cgr.dev/chainguard/minio:latest
   auth:
     existingSecret: platform-minio-secret  # pragma: allowlist secret
   persistence:
     size: 5Gi
   service:
     type: ClusterIP
+  # Le navigateur télécharge les photos par un lien MinIO signé : MinIO doit avoir une URL publique.
+  ingress:
+    enabled: false
+    host: minio.127.0.0.1.sslip.io
+    issuer: letsencrypt-prod

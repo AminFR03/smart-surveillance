@@ -6,6 +6,9 @@ metadata:
     app: minio
 spec:
   replicas: 1
+  # Un seul pod à la fois sur le volume persistant (deux PostgreSQL sur les mêmes fichiers = corruption).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: minio
@@ -14,6 +17,17 @@ spec:
       labels:
         app: minio
     spec:
+      securityContext:
+        # L'image Chainguard tourne avec l'utilisateur 65532 : il doit pouvoir écrire sur le volume.
+        fsGroup: 65532
+      initContainers:
+        # Le stockage local-path de K3s / Kind ignore fsGroup : on donne le dossier à 65532.
+        - name: fix-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "chown -R 65532:65532 /data"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
       containers:
         - name: minio
           image: {{ .Values.minio.image }}

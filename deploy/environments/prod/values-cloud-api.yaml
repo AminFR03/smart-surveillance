@@ -2,4 +2,15 @@ image:
   repository: ghcr.io/aminfr03/cloud-api
   tag: latest   # updated automatically by release-images.yml
 
+# Deux pods : abonnement MQTT partagé ($share/alerts-api/...) et anti-doublon par event_id.
 replicaCount: 2
+
+# Pas d'URL publique pour l'API : elle accepte POST /alerts sans mot de passe.
+# Le navigateur passe par le dashboard (nginx, lecture seule) ; les alertes arrivent par MQTT.
+# Swagger : kubectl port-forward -n app svc/alerts-api-alerts-api 8000:8000
+# L'IP publique dans les noms d'hôte est mise à jour par scripts/set-public-ip.ps1.
+ingress:
+  enabled: false
+  host: api.9.205.251.23.sslip.io
+minioPublicEndpoint: https://minio.9.205.251.23.sslip.io
+corsOrigins: '["https://dashboard.9.205.251.23.sslip.io"]'

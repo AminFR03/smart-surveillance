@@ -1,0 +1,15 @@
+{{- if .Values.mosquitto.external.enabled }}
+# Certificat TLS du port MQTT public, obtenu et renouvelé par cert-manager.
+# Avec Let's Encrypt, le PC1 lui fait confiance sans fichier CA particulier.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mosquitto-tls
+spec:
+  secretName: mosquitto-tls  # pragma: allowlist secret
+  dnsNames:
+    - {{ .Values.mosquitto.external.host }}
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.mosquitto.external.issuer }}
+{{- end }}

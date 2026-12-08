@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 
   # Remote backend — uncomment after creating the storage account & container (or pass -backend-config)
@@ -19,6 +23,8 @@ terraform {
 
 provider "azurerm" {
   features {}
+  # Avec `az login`, l'abonnement actif est utilisé (az account show).
+  subscription_id = var.subscription_id
 }
 
 module "network" {
@@ -38,6 +44,7 @@ module "k8s_cluster" {
   public_ip_address   = module.network.public_ip_address
   vm_size             = var.vm_size
   ssh_public_key      = var.ssh_public_key
+  auto_shutdown_time  = var.auto_shutdown_time
 }
 
 module "storage" {

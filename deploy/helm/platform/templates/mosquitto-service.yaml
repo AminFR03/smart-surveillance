@@ -1,12 +1,29 @@
+# Port 1883 sans mot de passe : seulement dans le cluster.
 apiVersion: v1
 kind: Service
 metadata:
   name: mosquitto
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   selector:
     app: mosquitto
   ports:
     - name: mqtt
       port: 1883
       targetPort: 1883
+{{- if .Values.mosquitto.external.enabled }}
+---
+# Port TLS exposé sur l'IP publique de la VM (K3s ServiceLB) pour le bridge du PC1.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mosquitto-external
+spec:
+  type: LoadBalancer
+  selector:
+    app: mosquitto
+  ports:
+    - name: mqtts
+      port: {{ .Values.mosquitto.external.port }}
+      targetPort: {{ .Values.mosquitto.external.port }}
+{{- end }}

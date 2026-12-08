@@ -15,7 +15,7 @@ flowchart LR
         subgraph NS_Platform["namespace: platform"]
             CMQTT["Mosquitto Cloud\n:1883 interne\n:8883 externe"]
             PG["PostgreSQL\npostgres:16"]
-            MINIO["MinIO\nquay.io/minio/minio"]
+            MINIO["MinIO\ncgr.dev/chainguard/minio"]
         end
         subgraph NS_App["namespace: app"]
             API["alerts-api\nFastAPI :8000"]

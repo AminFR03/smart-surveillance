@@ -1,90 +1,148 @@
 {
-  "__inputs": [],
-  "__requires": [],
   "annotations": { "list": [] },
-  "description": "Smart Surveillance - nodes, alerts, fog metrics",
+  "description": "Smart Surveillance : cluster cloud, alertes par type et par gravité, santé de l'API",
   "editable": true,
-  "gnetId": null,
-  "graphTooltip": 0,
+  "graphTooltip": 1,
   "id": null,
-  "panels": [
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
-      "id": 1,
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "title": "Nodes Ready",
-      "type": "stat",
-      "targets": [
-        {
-          "expr": "sum(kube_node_status_condition{condition='Ready',status='true'})",
-          "legendFormat": "Ready nodes"
-        }
-      ]
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
-      "id": 2,
-      "title": "Alerts per minute",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "rate(alerts_received_total[1m])",
-          "legendFormat": "alerts/min"
-        }
-      ]
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
-      "id": 3,
-      "title": "Images/s (fog)",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "images_per_second",
-          "legendFormat": "{{instance}}"
-        }
-      ]
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
-      "id": 4,
-      "title": "Outbox size",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "outbox_size",
-          "legendFormat": "{{instance}}"
-        }
-      ]
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
-      "id": 5,
-      "title": "API 5xx errors/min",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "rate(http_requests_total{status=~'5..'}[1m])",
-          "legendFormat": "5xx/min"
-        }
-      ]
-    }
-  ],
+  "uid": "smart-surveillance",
+  "title": "Smart Surveillance",
+  "tags": ["smart-surveillance"],
+  "time": { "from": "now-6h", "to": "now" },
   "refresh": "30s",
   "schemaVersion": 39,
-  "tags": ["surveillance"],
-  "time": { "from": "now-1h", "to": "now" },
-  "title": "Smart Surveillance",
-  "uid": "smart-surveillance-v1",
-  "version": 1
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Nœuds Kubernetes prêts",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        { "refId": "A", "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"})" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Pods alerts-api en ligne",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        { "refId": "A", "expr": "sum(up{namespace=\"app\"}) or vector(0)" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Alertes reçues (24 h)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        { "refId": "A", "expr": "round(sum(increase(alerts_received_total[24h])) or vector(0))" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Redémarrages de pods (1 h)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        { "refId": "A", "expr": "round(sum(increase(kube_pod_container_status_restarts_total{namespace=~\"app|platform\"}[1h])) or vector(0))" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Alertes par minute, par type",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" } } }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (event_type) (increase(alerts_by_type_total[1m]))", "legendFormat": "{{event_type}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Alertes par minute, par gravité",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" } } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "critical" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] },
+          { "matcher": { "id": "byName", "options": "suspect" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } } ] },
+          { "matcher": { "id": "byName", "options": "info" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } } ] }
+        ]
+      },
+      "targets": [
+        { "refId": "A", "expr": "sum by (severity) (increase(alerts_by_type_total[1m]))", "legendFormat": "{{severity}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Doublons ignorés et messages rejetés (par minute)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (source) (increase(alerts_duplicate_total[1m]))", "legendFormat": "doublons {{source}}" },
+        { "refId": "B", "expr": "sum by (source) (increase(alerts_rejected_total[1m]))", "legendFormat": "rejetés {{source}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Temps de traitement d'une alerte (p95)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, source) (rate(ingest_seconds_bucket[5m])))", "legendFormat": "p95 {{source}}" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Mémoire utilisée par namespace",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (namespace) (container_memory_working_set_bytes{container!=\"\", namespace=~\"app|platform|monitoring|argocd\"})", "legendFormat": "{{namespace}}" }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Alertes Prometheus en cours",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "options": { "showHeader": true },
+      "targets": [
+        { "refId": "A", "expr": "ALERTS{alertstate=\"firing\", alertname=~\"AlertsApi.*|PlatformComponentDown|PodRestartingOften|NodeNotReady|AlertsRejected\"}", "format": "table", "instant": true }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "Value": true, "__name__": true, "alertstate": true } } }
+      ]
+    }
+  ]
 }

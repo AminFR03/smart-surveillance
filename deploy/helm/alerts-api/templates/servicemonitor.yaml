@@ -1,19 +1,18 @@
+{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1" }}
+# Dit à Prometheus de lire /metrics sur les pods alerts-api (installé seulement si
+# kube-prometheus-stack est présent dans le cluster).
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: alerts-api
-  namespace: app
+  name: {{ .Release.Name }}-alerts-api
   labels:
-    # Must match kube-prometheus-stack's serviceMonitorSelector (empty = all)
-    release: kube-prometheus-stack
+    app: alerts-api
 spec:
   selector:
     matchLabels:
       app: alerts-api
-  namespaceSelector:
-    matchNames:
-      - app
   endpoints:
-    - port: http
+    - port: {{ .Values.service.name }}
       path: /metrics
       interval: 15s
+{{- end }}

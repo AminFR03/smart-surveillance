@@ -45,6 +45,8 @@ Thumbs.db
 # Terraform
 *.tfstate
 *.tfstate.*
+tfplan
+*.tfplan
 .terraform/
 .terraform.lock.hcl
 *.tfvars

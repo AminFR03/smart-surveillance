@@ -11,7 +11,6 @@ on:
 permissions:
   contents: write
   packages: write
-  pull-requests: write
 
 env:
   GHCR_OWNER: aminfr03
@@ -43,11 +42,20 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ghcr.io/${{ env.GHCR_OWNER }}/${{ matrix.component }}:${{ github.sha }}
 
+  # GitOps : le nouveau tag est écrit dans Git, ArgoCD le voit et déploie.
+  # Commit direct sur main (seulement deploy/environments/, ignoré par paths-ignore :
+  # pas de boucle). Une PR automatique demandait une fusion à la main et GitHub
+  # refuse par défaut que les Actions ouvrent des PR.
   bump:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: bump-images
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Bump image tags in prod values
         run: |
@@ -58,14 +66,16 @@ jobs:
         env:
           TAG: ${{ github.sha }}
 
-      - name: Open PR with bumped image tags
-        uses: peter-evans/create-pull-request@v7
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          commit-message: "chore(deploy): bump images to ${{ github.sha }}"
-          branch: chore/bump-images-${{ github.sha }}
-          delete-branch: true
-          title: "chore(deploy): bump images to ${{ github.sha }}"
-          body: |
-            Automated image tag bump after build on `main` (`${{ github.sha }}`).
-            Images pushed to `ghcr.io/aminfr03/*:${{ github.sha }}`.
+      - name: Commit and push the new tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/environments/prod
+          git diff --cached --quiet && { echo "Rien à changer"; exit 0; }
+          git commit -m "chore(deploy): bump images to ${GITHUB_SHA::7}"
+          # Si quelqu'un a poussé entre-temps : on se remet à jour puis on réessaie.
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

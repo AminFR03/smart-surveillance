@@ -12,7 +12,8 @@ service:
 
 ingress:
   enabled: true
-  host: api.smart-surveillance.local
+  host: api.127.0.0.1.sslip.io
+  issuer: letsencrypt-prod
 
 resources:
   requests:

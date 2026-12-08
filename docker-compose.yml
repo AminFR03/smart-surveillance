@@ -36,7 +36,8 @@ services:
     restart: unless-stopped
 
   minio:
-    image: quay.io/minio/minio
+    # MinIO ne publie plus d'images gratuites : image Chainguard (voir deploy/helm/platform).
+    image: cgr.dev/chainguard/minio:latest
     command: server /data --console-address ':9001'
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}

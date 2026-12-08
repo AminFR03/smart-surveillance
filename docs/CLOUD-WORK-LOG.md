@@ -46,6 +46,7 @@ flowchart LR
 | 7 | Liaison PC1 → Cloud (bridge Mosquitto TLS) | Fait | `feat/terraform-azure` |
 | 8 | Monitoring Prometheus & Grafana | Fait | `feat/terraform-azure` |
 | 9 | Tests de panne et documentation finale | Fait | `feat/terraform-azure` |
+| 9b | Vérification réelle sur Kind + corrections | Fait | `fix/cloud-verified-on-kind` |
 | 10 | Gel de la démo et répétitions | À faire | — |
 
 ---
@@ -377,6 +378,41 @@ flowchart LR
   - `docs/runbook.md` : section 7 ajoutée avec les 4 tests (suppression pod, reboot VM, coupure Internet PC1 10 min, image défectueuse + git revert).
   - `docs/adr/0002-cloud-provider.md` : statut `Proposé` → `Accepté`, raisons du choix Azure (crédits for Students, provider `azurerm v4`), conséquences.
   - `docs/infra-diagram.md` : schéma Mermaid complet de l'infrastructure (parking → cloud → GitOps).
+
+---
+
+## Étape 9b — Vérification réelle sur Kind et corrections (8 décembre)
+
+Les étapes 3 à 9 avaient été validées « statiquement » (lint, `terraform validate`). On a tout
+lancé pour de vrai sur un cluster Kind (cert-manager, platform, alerts-api, dashboard,
+kube-prometheus-stack) et un bridge Mosquitto dans Docker. Voici ce qui ne marchait pas.
+
+| # | Problème trouvé | Correction |
+|---|---|---|
+| 1 | `release-images` : job `bump` en échec à chaque push (GitHub interdit aux Actions d'ouvrir des PR) | Commit direct du nouveau tag sur `main` (seulement `deploy/environments/`, ignoré par `paths-ignore`) |
+| 2 | Images GHCR privées : le cluster ne peut pas les télécharger | Rendre les packages publics (réglage GitHub du propriétaire du dépôt) |
+| 3 | `quay.io/minio/minio` ne se télécharge plus (401) : MinIO ne publie plus d'images gratuites | `cgr.dev/chainguard/minio:latest`, image maintenue, déjà utilisée par les tests d'intégration (chart + Compose) |
+| 4 | Mosquitto cloud : `mosquitto-cloud.conf` jamais utilisé, 8883 absent, 1883 anonyme en LoadBalancer | Chart `platform` : 1883 en ClusterIP, 8883 TLS + mot de passe en LoadBalancer, `per_listener_settings true`, certificat cert-manager. Le bridge du PC1 est généré par `scripts/start-pc1-bridge.ps1` (les anciens `deploy/mosquitto/*-cloud.conf*` sont supprimés) |
+| 5 | Script `create-mosquitto-secret` : `mosquitto_passwd` ne peut pas écrire dans `/dev/stdout` | Un seul script `create-k8s-secrets.ps1` : mots de passe aléatoires gardés hors du dépôt |
+| 6 | App ArgoCD `monitoring` : `$values` sans source `ref: values` | Multi-source : chart + valeurs Git + kustomize `deploy/monitoring/` |
+| 7 | Tableau Grafana vide : `.Files.Get "../../monitoring/..."` ne lit pas hors du chart | ConfigMap générée par kustomize dans `deploy/monitoring/` |
+| 8 | ServiceMonitor ignoré (label `release` différent) et Service de l'API sans label | `*SelectorNilUsesHelmValues: false` + label `app: alerts-api` sur le Service |
+| 9 | Requêtes Grafana sur des métriques inexistantes (`http_requests_total`, `images_per_second`) | Nouveau compteur `alerts_by_type_total{event_type,severity}` dans l'API + tableau réécrit |
+| 10 | ClusterIssuer avec `aminfr03@example.com` (refusé par Let's Encrypt) | Sans e-mail (facultatif) ; ajout d'un émetteur `selfsigned` pour Kind |
+| 11 | Port 6443 fermé dans le NSG : `kubectl` depuis le PC impossible | Règle `AllowKubeAPI` limitée à `admin_ip_cidr` (plus de valeur par défaut `0.0.0.0/0`) |
+| 12 | Nom du compte de stockage pas unique dans Azure | Suffixe `random_string` |
+| 13 | `POST /alerts` public à travers le dashboard et l'Ingress de l'API | nginx en lecture seule (`limit_except GET`), Ingress de l'API désactivé en prod |
+| 14 | PostgreSQL / MinIO / Mosquitto en `RollingUpdate` sur un volume RWO | `strategy: Recreate` (jamais deux PostgreSQL sur les mêmes fichiers) |
+| 15 | Apps `fog-edge` / `fog-hub` créées par l'app-of-apps | Déplacées dans `deploy/argocd/fog/` |
+| 16 | cert-manager installé à la main | Apps ArgoCD `cert-manager` et `cluster-config` (`deploy/cluster/`) |
+
+Testé pour de vrai :
+
+- Bridge PC1 → cloud dans Docker : seule l'alerte du hub passe (pas les pistes), connexion
+  sans mot de passe ou avec un faux mot de passe refusée, message publié pendant une coupure
+  du cloud reçu à la reconnexion.
+- Sur Kind : Secrets créés par le script, cert-manager signe le certificat de Mosquitto,
+  Mosquitto écoute sur 1883 et 8883, ServiceMonitor de l'API créé, tableau Grafana chargé.
 
 ---
 

@@ -28,12 +28,17 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      # Le plan n'a de sens qu'avec l'état distant (backend azurerm) et un Service Principal :
+      # il ne tourne que si les secrets GitHub existent. Sinon fmt + validate suffisent.
       - name: Terraform Plan
         if: ${{ env.ARM_CLIENT_ID != '' }}
-        run: terraform plan -no-color
-        env:
-          ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
-          ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
-          ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-          ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
-          TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
+        run: terraform plan -no-color -input=false
+
+env:
+  ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
+  ARM_CLIENT_SECRET: ${{ secrets.ARM_CLIENT_SECRET }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
+  TF_VAR_subscription_id: ${{ secrets.ARM_SUBSCRIPTION_ID }}
+  TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
+  TF_VAR_admin_ip_cidr: ${{ secrets.ADMIN_IP_CIDR }}

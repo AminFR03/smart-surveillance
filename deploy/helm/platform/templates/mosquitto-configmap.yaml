@@ -4,7 +4,23 @@ metadata:
   name: mosquitto-config
 data:
   mosquitto.conf: |
-    listener 1883
-    allow_anonymous true
+    # Chaque listener a ses propres règles (sinon allow_anonymous serait global).
+    per_listener_settings true
+
     persistence true
     persistence_location /mosquitto/data/
+    log_dest stdout
+
+    # Interne au cluster (Service ClusterIP) : utilisé par alerts-api.
+    listener 1883
+    allow_anonymous true
+    {{- if .Values.mosquitto.external.enabled }}
+
+    # Exposé sur internet pour le bridge du PC1 : TLS obligatoire + mot de passe.
+    listener {{ .Values.mosquitto.external.port }}
+    allow_anonymous false
+    password_file /mosquitto/passwords/passwords
+    certfile /mosquitto/certs/tls.crt
+    keyfile /mosquitto/certs/tls.key
+    tls_version tlsv1.2
+    {{- end }}

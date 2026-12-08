@@ -49,3 +49,20 @@ resource "azurerm_linux_virtual_machine" "this" {
   EOF
   )
 }
+
+# Arrêt automatique chaque soir : une VM arrêtée (désallouée) ne consomme plus le crédit
+# Azure for Students (il reste le disque et l'IP, ~5 $/mois). Rallumer : az vm start.
+resource "azurerm_dev_test_global_vm_shutdown_schedule" "this" {
+  # Absent de certaines régions (ex. denmarkeast) : auto_shutdown_time = "" le désactive.
+  count = var.auto_shutdown_time == "" ? 0 : 1
+
+  virtual_machine_id    = azurerm_linux_virtual_machine.this.id
+  location              = var.azure_location
+  enabled               = true
+  daily_recurrence_time = var.auto_shutdown_time
+  timezone              = "W. Central Africa Standard Time"
+
+  notification_settings {
+    enabled = false
+  }
+}

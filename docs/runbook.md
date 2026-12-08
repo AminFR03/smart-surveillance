@@ -10,22 +10,99 @@ Document de référence maintenu par **Personne 3 (Cloud / DevOps)**.
 ```bash
 cp .env.example .env
 make up
-# Vérification
 curl http://localhost:8000/health
-open http://localhost:9001 # MinIO Console
 ```
 
-### Kubernetes (Kind / K3s)
-```bash
-# 1. Cluster Kind
-make kind-up
+### Cloud Azure (VM + K3s + ArgoCD) — de zéro, environ 20 minutes
 
-# 2. Déploiement plate-forme (Mosquitto, PostgreSQL, MinIO)
-helm dependency update deploy/helm/platform
-helm install platform deploy/helm/platform -n platform --create-namespace -f deploy/environments/dev/values-platform.yaml
+Outils sur le PC : `az`, `terraform`, `kubectl`, `helm`, Docker Desktop (PowerShell).
 
-# 3. ArgoCD app-of-apps
+```powershell
+# 1. Connexion Azure (compte Azure for Students)
+az login
+$sub = az account show --query id -o tsv
+
+# 2. Clé SSH (une seule fois)
+ssh-keygen -t ed25519 -f $HOME\.ssh\smart-surveillance -N '""'
+
+# 3. Créer la VM (Terraform). admin_ip_cidr = ton IP publique /32 (SSH + kubectl).
+$myIp = (Invoke-RestMethod https://api.ipify.org)
+cd deploy/terraform/envs/prod
+terraform init
+terraform apply -var "subscription_id=$sub" -var "admin_ip_cidr=$myIp/32" `
+  -var "ssh_public_key=$(Get-Content $HOME\.ssh\smart-surveillance.pub)"
+$ip = terraform output -raw public_ip
+cd ../../../..
+
+# 4. Récupérer le kubeconfig (attendre ~2 min que K3s démarre)
+ssh -i $HOME\.ssh\smart-surveillance azureuser@$ip 'sudo cat /etc/rancher/k3s/k3s.yaml' |
+  ForEach-Object { $_ -replace '127.0.0.1', $ip } | Set-Content -Encoding ascii $HOME\.kube\smart-surveillance.yaml
+$env:KUBECONFIG = "$HOME\.kube\smart-surveillance.yaml"
+kubectl get nodes          # -> Ready
+
+# 5. Mettre l'IP dans les noms d'hôte (sslip.io), puis commit + push
+.\scripts\set-public-ip.ps1 -Ip $ip
+git add deploy; git commit -m "chore(deploy): public IP of the cloud VM"; git push
+
+# 6. Secrets (mots de passe générés, gardés dans $HOME\.smart-surveillance\secrets.env)
+.\scripts\create-k8s-secrets.ps1
+
+# 7. ArgoCD, puis l'app-of-apps : ArgoCD installe tout le reste depuis Git
+helm repo add argo https://argoproj.github.io/argo-helm
+helm install argocd argo/argo-cd -n argocd --create-namespace --version 7.7.*
 kubectl apply -f deploy/argocd/root-app.yaml
+kubectl get applications -n argocd   # attendre Synced / Healthy (5 à 10 min)
+```
+
+Ce qu'ArgoCD déploie (`deploy/argocd/apps/`) :
+
+| Application | Contenu | Namespace |
+|---|---|---|
+| `cert-manager` | Certificats HTTPS et MQTT TLS (Let's Encrypt) | `cert-manager` |
+| `cluster-config` | Émetteurs `letsencrypt-prod` et `selfsigned` (`deploy/cluster/`) | — |
+| `platform` | Mosquitto (1883 interne, 8883 TLS public), PostgreSQL, MinIO | `platform` |
+| `alerts-api` | API FastAPI (2 pods) + ServiceMonitor | `app` |
+| `dashboard` | React + nginx | `app` |
+| `monitoring` | kube-prometheus-stack + règles + tableau Grafana (`deploy/monitoring/`) | `monitoring` |
+
+Les apps `fog-edge` et `fog-hub` sont dans `deploy/argocd/fog/` : ces nœuds sont les PC du
+parking, pas le cloud.
+
+Adresses (IP = `terraform output -raw public_ip`) :
+
+| Service | URL |
+|---|---|
+| Dashboard | `https://dashboard.<IP>.sslip.io` |
+| API (Swagger, pas publique) | `kubectl port-forward -n app svc/alerts-api-alerts-api 8000:8000` puis `http://localhost:8000/docs` |
+| Grafana (`admin` / `GRAFANA_PASSWORD` de `secrets.env`) | `https://grafana.<IP>.sslip.io` |
+| ArgoCD | `kubectl port-forward -n argocd svc/argocd-server 8080:443` puis `https://localhost:8080` (mot de passe : `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}"`, en base64) |
+
+### Relier le PC1 (parking) au cloud
+
+Copier `$HOME\.smart-surveillance\secrets.env` sur le PC1, puis :
+
+```powershell
+.\scripts\start-pc1-bridge.ps1 -CloudHost mqtt.<IP>.sslip.io
+```
+
+Le Mosquitto local du PC1 recopie `surveillance/+/hub/alerts` vers le cloud (TLS 8883 +
+mot de passe). Les `.bat` de démo réutilisent ce conteneur `mosquitto` tel quel.
+
+### Économiser le crédit
+
+La VM est en `denmarkeast` (seule région « Azure for Students » avec du quota en série B) et
+l'arrêt automatique Azure n'y existe pas. Arrêter la VM à la main quand on ne s'en sert pas :
+
+```powershell
+az vm deallocate -g smart-surveillance-rg -n smart-surveillance-vm   # arrêt (plus de frais de calcul)
+az vm start      -g smart-surveillance-rg -n smart-surveillance-vm   # redémarrage (même IP statique)
+```
+
+### Arrêter les frais après la soutenance
+
+```powershell
+cd deploy/terraform/envs/prod
+terraform destroy -var "subscription_id=$sub" -var "admin_ip_cidr=$myIp/32" -var "ssh_public_key=x"
 ```
 
 ---

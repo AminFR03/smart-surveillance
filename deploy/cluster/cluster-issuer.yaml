@@ -1,0 +1,24 @@
+# Émetteurs de certificats pour cert-manager.
+# letsencrypt-prod : vrais certificats HTTPS (défi HTTP-01 servi par Traefik sur le port 80).
+#   Pas d'e-mail : il est facultatif pour ACME, et une adresse @example.com est refusée.
+# selfsigned : pour le cluster Kind local, où Let's Encrypt ne peut pas joindre le cluster.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-key  # pragma: allowlist secret
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}

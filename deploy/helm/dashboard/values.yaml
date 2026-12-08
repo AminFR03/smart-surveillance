@@ -14,7 +14,8 @@ apiUpstream: http://alerts-api-alerts-api.app.svc.cluster.local:8000
 
 ingress:
   enabled: true
-  host: dashboard.smart-surveillance.local
+  host: dashboard.127.0.0.1.sslip.io
+  issuer: letsencrypt-prod
 
 resources:
   requests:
