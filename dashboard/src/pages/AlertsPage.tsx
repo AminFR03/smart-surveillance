@@ -113,9 +113,15 @@ export function AlertsPage({
   const pickSeverity = (severity: Severity | "") =>
     applyFilters({ ...filters, severity: severity || undefined });
 
+  const detailRef = useRef<HTMLElement>(null);
+
   const select = (alert: Alert) => {
     userPicked.current = true;
     setSelected(alert);
+    // Sur téléphone, le détail est au-dessus de la liste : on remonte pour voir la photo.
+    if (window.matchMedia?.("(max-width: 1000px)").matches) {
+      detailRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
   };
 
   const showCritical = (alert: Alert) => {
@@ -202,7 +208,7 @@ export function AlertsPage({
             />
           )}
         </div>
-        <aside className="alerts-detail">
+        <aside className="alerts-detail" ref={detailRef}>
           {selected ? (
             <AlertCard alert={selected} apiBase={apiBase} />
           ) : (

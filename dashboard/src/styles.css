@@ -428,6 +428,13 @@ button:disabled {
   .alerts-layout {
     grid-template-columns: 1fr;
   }
+
+  /* Téléphone : le détail (photo) passe au-dessus de la liste, sinon il est tout en bas. */
+  .alerts-detail {
+    order: -1;
+    position: static;
+    scroll-margin-top: 8px;
+  }
 }
 
 .alerts-list,

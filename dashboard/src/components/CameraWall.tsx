@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   CAMERA_FEEDS,
   checkHealth as defaultCheckHealth,
+  isLocalOnly,
   streamUrl,
   type CameraFeed,
   type CameraHealth,
@@ -87,7 +88,9 @@ function CameraTile({ feed, health, highlighted }: CameraTileProps) {
           <p className="camera-offline">
             {health === undefined
               ? "Connexion à la caméra…"
-              : "Caméra hors ligne — lancer fog-edge\\simulation\\main.py"}
+              : isLocalOnly(feed)
+                ? "Vidéo en direct visible seulement sur le réseau du parking (fog). Le cloud reçoit les alertes et leurs photos."
+                : "Caméra hors ligne — lancer fog-edge\\simulation\\main.py"}
           </p>
         )}
       </div>

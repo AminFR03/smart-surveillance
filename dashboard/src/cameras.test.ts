@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_FEEDS, checkHealth, parseFeeds, streamUrl } from "./cameras";
+import { DEFAULT_FEEDS, checkHealth, isLocalOnly, parseFeeds, streamUrl } from "./cameras";
 
 describe("parseFeeds", () => {
   it("uses the three local cameras when nothing is configured", () => {
@@ -46,5 +46,21 @@ describe("checkHealth", () => {
 
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await checkHealth(DEFAULT_FEEDS[0])).toEqual({ online: false, fps: 0 });
+  });
+});
+
+describe("isLocalOnly", () => {
+  const local = { id: "cam-01", base: "http://localhost:8101" };
+
+  it("is true when a phone opens the cloud dashboard", () => {
+    expect(isLocalOnly(local, "dashboard.9.205.251.23.sslip.io")).toBe(true);
+  });
+
+  it("is false on the parking PC itself", () => {
+    expect(isLocalOnly(local, "localhost")).toBe(false);
+  });
+
+  it("is false for a camera on a LAN address", () => {
+    expect(isLocalOnly({ id: "cam-02", base: "http://192.168.1.20:8102" }, "example.org")).toBe(false);
   });
 });

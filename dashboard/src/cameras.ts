@@ -39,6 +39,22 @@ export function streamUrl(feed: CameraFeed): string {
   return `${feed.base}/stream.mjpg`;
 }
 
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * Vrai si le flux est sur « localhost » alors que la page est ouverte depuis un autre appareil
+ * (ex. téléphone sur le dashboard cloud) : la vidéo reste sur le réseau du parking (fog).
+ */
+export function isLocalOnly(feed: CameraFeed, pageHost = window.location.hostname): boolean {
+  let feedHost: string;
+  try {
+    feedHost = new URL(feed.base).hostname;
+  } catch {
+    return false;
+  }
+  return LOCAL_HOSTS.includes(feedHost) && !LOCAL_HOSTS.includes(pageHost);
+}
+
 /** Une caméra est en ligne si son serveur répond et a déjà envoyé au moins une image. */
 export const checkHealth: CheckHealth = async (feed) => {
   try {
