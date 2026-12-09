@@ -1,0 +1,116 @@
+DEMO COMPLETE, SEUL SUR LE PC1 (fog local + cloud Azure)
+=========================================================
+
+AVANT (5 minutes avant le jury)
+-------------------------------
+1. Ouvrir Docker Desktop et attendre qu'il soit vert.
+
+2. Allumer la VM Azure (environ 2 minutes) :
+   az vm start -g smart-surveillance-rg -n smart-surveillance-vm
+
+3. Si "az" dit que tu n'es pas connecte, refaire la connexion avec la double verification :
+   az login --tenant "9727035f-cae5-4c6f-8b6a-5537ff14f521" --scope "https://management.core.windows.net//.default" --claims-challenge "eyJhY2Nlc3NfdG9rZW4iOnsiYWNycyI6eyJlc3NlbnRpYWwiOnRydWUsInZhbHVlcyI6WyJwMSJdfX19"   # pragma: allowlist secret (demande MFA, pas un secret)
+
+
+LANCER
+------
+4. Double-cliquer : C:\smart-surveillance\demo\demo-pc1-seul.bat
+   Attendre environ 20 secondes (chargement de YOLO).
+
+5. Relier le PC au cloud (dans PowerShell) :
+   powershell -ExecutionPolicy Bypass -File C:\smart-surveillance\scripts\start-pc1-bridge.ps1 -CloudHost mqtt.9.205.251.23.sslip.io
+
+
+MONTRER (dans cet ordre)
+------------------------
+6. LE FOG (sur le PC) : http://localhost:5173
+   - les 3 cameras en direct (YOLO + pose)
+   - une alerte qui arrive (intrusion, violence...) avec sa photo
+   - la fenetre "Moniteur MQTT" : camera -> edge -> hub -> alerte
+
+7. LE CLOUD (sur le telephone) : https://dashboard.9.205.251.23.sslip.io
+   - les MEMES alertes, avec leur photo, arrivees par MQTT en TLS
+   - les cases cameras disent que la video reste sur le site
+     => argument fog : vie privee + economie de bande passante
+
+8. GRAFANA : https://grafana.9.205.251.23.sslip.io
+   - utilisateur : admin
+   - copier le mot de passe dans le presse-papiers (PowerShell) :
+     (Select-String -Path "$HOME\.smart-surveillance\secrets.env" -Pattern '^GRAFANA_PASSWORD=').Line.Split('=',2)[1] | Set-Clipboard
+   - puis coller avec Ctrl+V
+   - ouvrir Dashboards -> Smart Surveillance
+
+9. ARGOCD (facultatif, partie DevOps)
+   a) Terminal 1 (le laisser ouvert) :
+      $env:KUBECONFIG="$HOME\.kube\smart-surveillance-azure.yaml"; kubectl port-forward -n argocd svc/argocd-server 8080:443
+   b) Terminal 2, copier le mot de passe :
+      $env:KUBECONFIG="$HOME\.kube\smart-surveillance-azure.yaml"; [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((kubectl get secret -n argocd argocd-initial-admin-secret -o jsonpath="{.data.password}"))) | Set-Clipboard
+   c) Ouvrir https://localhost:8080 (accepter l'avertissement), utilisateur admin, coller le mot de passe.
+   d) Montrer les applications "Synced / Healthy", deployees depuis GitHub.
+
+
+APRES
+-----
+10. Double-cliquer : C:\smart-surveillance\demo\arreter-demo.bat
+
+11. ETEINDRE LA VM (sinon elle consomme le credit, environ 0,09 $ par heure) :
+    az vm deallocate -g smart-surveillance-rg -n smart-surveillance-vm
+
+
+=========================================================
+DEMO A 3 PC (Mahmoud = PC1, Amin = PC2, Donia = PC3)
+=========================================================
+
+0. LES 3 PC SUR LE MEME WI-FI (ou le meme partage de connexion).
+   Sur chaque PC, taper "ipconfig" et noter la ligne "Adresse IPv4".
+
+PC1 (Mahmoud)
+1. Docker Desktop vert + VM Azure allumee (etapes 1 a 3 plus haut).
+2. Dans demo\demo-pc1-3pc.bat, mettre les IP d'Amin et Donia :
+     set "PC2_IP=<IP d'Amin>"
+     set "PC3_IP=<IP de Donia>"      (vide si Donia est absente)
+3. Double-cliquer demo\demo-pc1-3pc.bat
+   -> il affiche "IP de CE PC = ..." : la donner a Amin et Donia.
+   -> si Windows demande le pare-feu : cliquer "Autoriser" (reseau prive).
+4. Relier au cloud (comme l'etape 5 plus haut) :
+   powershell -ExecutionPolicy Bypass -File C:\smart-surveillance\scripts\start-pc1-bridge.ps1 -CloudHost mqtt.9.205.251.23.sslip.io
+
+PC2 (Amin) - APRES que le PC1 soit pret
+5. Dans demo\demo-pc2-amin.bat :  set "PC1_IP=<IP de Mahmoud>"
+6. Double-cliquer demo\demo-pc2-amin.bat  (pare-feu : "Autoriser")
+
+PC3 (Donia) - APRES que le PC1 soit pret
+7. Dans demo\demo-pc3-donia.bat : set "PC1_IP=<IP de Mahmoud>"
+8. Double-cliquer demo\demo-pc3-donia.bat  (pare-feu : "Autoriser")
+
+VERIFIER (sur le PC1)
+9. Fenetre "DEMO 4 - Moniteur MQTT" : edge-1, edge-2 et edge-3 "en ligne".
+10. http://localhost:5173 : les 3 cameras en direct (une par PC).
+    Les PC d'Amin et Donia peuvent ouvrir http://<IP de Mahmoud>:5173
+
+MONTRER EN PLUS (ce que le mode 3 PC permet)
+11. Tolerance aux pannes : fermer la fenetre "Fog-hub" du PC1
+    -> le hub de secours d'Amin (hub-2) prend la place, les alertes continuent.
+12. Panne d'un noeud : fermer le noeud d'Amin
+    -> sa camera cam-02 est reprise par un autre noeud (backup).
+13. Cloud + Grafana sur le telephone : comme les etapes 7 et 8 plus haut.
+
+APRES
+14. Chaque PC : double-cliquer demo\arreter-demo.bat
+15. PC1 : eteindre la VM (etape 11 plus haut).
+
+SI CA NE MARCHE PAS
+- Un noeud dit "PC1 ne repond pas sur :1883" : mauvaise PC1_IP, pas le meme
+  Wi-Fi, ou pare-feu du PC1 qui bloque (autoriser Python et Docker).
+- Une camera "hors ligne" sur le dashboard du PC1 : verifier PC2_IP / PC3_IP
+  dans demo-pc1-3pc.bat, puis relancer le PC1.
+
+
+A DIRE AU JURY (si on demande pour la securite)
+-----------------------------------------------
+- La video ne va jamais dans le cloud : seulement les alertes et une photo cle.
+- Sur le reseau local, la video passe en http, sans mot de passe : en vrai,
+  on mettrait les cameras sur un reseau separe (VLAN) avec chiffrement.
+- Dans le cloud : HTTPS partout, photos par lien signe qui expire en 5 minutes,
+  MQTT en TLS avec mot de passe, l'API n'est pas publique (POST refuse : 403).
+- Prochaine amelioration : une page de connexion pour le dashboard cloud.
