@@ -30,6 +30,20 @@ describe("CameraWall", () => {
     expect(within(tile).queryByRole("img")).not.toBeInTheDocument();
   });
 
+  it("follows a camera taken over by another PC", async () => {
+    const moved = [
+      { id: "cam-02", base: "http://192.168.0.175:8102", fallbacks: ["http://192.168.0.12:8102"] },
+    ];
+    const onlyPc1: CheckHealth = async (feed) =>
+      feed.base === "http://192.168.0.12:8102" ? { online: true, fps: 4.8 } : { online: false, fps: 0 };
+
+    render(<CameraWall feeds={moved} checkHealth={onlyPc1} pollMs={0} />);
+
+    const video = await screen.findByRole("img", { name: "Vidéo en direct de cam-02" });
+    expect(video).toHaveAttribute("src", "http://192.168.0.12:8102/stream.mjpg");
+    expect(screen.getByText("reprise par 192.168.0.12")).toBeInTheDocument();
+  });
+
   it("frames the cameras of the selected alert", async () => {
     render(
       <CameraWall feeds={feeds} highlighted={["cam-02"]} checkHealth={onlyCam03Down} pollMs={0} />,

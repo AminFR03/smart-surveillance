@@ -115,6 +115,23 @@ class TestHttpSnapshots:
 
         assert frames == [base64.b64encode(JPEG).decode()]
 
+    def test_tries_the_other_pcs_when_the_camera_moved(
+        self, snapshot_server: str
+    ) -> None:
+        # cam-02 reprise par un autre nœud : son PC d'origine ne répond plus,
+        # l'image vient de l'adresse suivante.
+        dead = "http://127.0.0.1:9/snapshot.jpg"
+        source = HttpSnapshotSource(
+            {
+                "cam-02": f"{dead} | {snapshot_server}/missing.jpg|{snapshot_server}/ok.jpg",
+                "cam-03": f"{dead}|{snapshot_server}/missing.jpg",
+            }
+        )
+
+        frames = source.keyframes(["cam-02", "cam-03"])
+
+        assert frames == [base64.b64encode(JPEG).decode()]
+
     def test_parse_urls(self) -> None:
         urls = parse_snapshot_urls(
             " cam-01=http://a/s.jpg , bad, cam-02=http://b/s.jpg"

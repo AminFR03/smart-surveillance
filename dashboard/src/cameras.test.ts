@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_FEEDS, checkHealth, isLocalOnly, parseFeeds, streamUrl } from "./cameras";
+import {
+  DEFAULT_FEEDS,
+  checkHealth,
+  feedAddresses,
+  isLocalOnly,
+  locateFeed,
+  parseFeeds,
+  streamUrl,
+  type CheckHealth,
+} from "./cameras";
 
 describe("parseFeeds", () => {
   it("uses the three local cameras when nothing is configured", () => {
@@ -18,6 +27,21 @@ describe("parseFeeds", () => {
       { id: "cam-02", base: "http://10.0.0.6:8102" },
     ]);
   });
+
+  it("reads the other PCs that can take a camera over, in order", () => {
+    const [feed] = parseFeeds("cam-02=http://pc2:8102/ | http://pc1:8102|| http://pc3:8102");
+
+    expect(feed).toEqual({
+      id: "cam-02",
+      base: "http://pc2:8102",
+      fallbacks: ["http://pc1:8102", "http://pc3:8102"],
+    });
+    expect(feedAddresses(feed)).toEqual([
+      "http://pc2:8102",
+      "http://pc1:8102",
+      "http://pc3:8102",
+    ]);
+  });
 });
 
 describe("streamUrl", () => {
@@ -25,6 +49,43 @@ describe("streamUrl", () => {
     expect(streamUrl({ id: "cam-01", base: "http://localhost:8101" })).toBe(
       "http://localhost:8101/stream.mjpg",
     );
+  });
+
+  it("follows a camera taken over by another PC", () => {
+    expect(streamUrl({ id: "cam-02", base: "http://pc2:8102" }, "http://pc1:8102")).toBe(
+      "http://pc1:8102/stream.mjpg",
+    );
+  });
+});
+
+describe("locateFeed", () => {
+  const feed = {
+    id: "cam-02",
+    base: "http://pc2:8102",
+    fallbacks: ["http://pc1:8102", "http://pc3:8102"],
+  };
+  const onlineAt =
+    (...bases: string[]): CheckHealth =>
+    async (f) =>
+      bases.includes(f.base) ? { online: true, fps: 5 } : { online: false, fps: 0 };
+
+  it("prefers the camera's own PC", async () => {
+    expect(await locateFeed(feed, onlineAt("http://pc2:8102", "http://pc1:8102"))).toEqual({
+      online: true,
+      fps: 5,
+    });
+  });
+
+  it("finds the PC that took the camera over", async () => {
+    expect(await locateFeed(feed, onlineAt("http://pc1:8102"))).toEqual({
+      online: true,
+      fps: 5,
+      servedBy: "http://pc1:8102",
+    });
+  });
+
+  it("is offline when no PC serves the camera", async () => {
+    expect(await locateFeed(feed, onlineAt())).toEqual({ online: false, fps: 0 });
   });
 });
 

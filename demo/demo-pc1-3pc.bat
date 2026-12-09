@@ -36,8 +36,15 @@ rem  cam-03 : sur le PC de Donia, ou sur ce PC si PC3_IP est vide
 set "CAM3_HOST=%PC3_IP%"
 if not defined PC3_IP set "CAM3_HOST=%SELF%"
 
-set "FEEDS=cam-01=http://%SELF%:8101,cam-02=http://%PC2_IP%:8102,cam-03=http://%CAM3_HOST%:8103"
-set "SNAP=cam-01=http://127.0.0.1:8101/snapshot.jpg,cam-02=http://%PC2_IP%:8102/snapshot.jpg,cam-03=http://%CAM3_HOST%:8103/snapshot.jpg"
+rem  Chaque camera : son PC d'abord, puis les autres PC separes par "|". Si son noeud
+rem  tombe, un autre noeud la reprend et sert la video CHEZ LUI (meme port) : le
+rem  dashboard et le hub la retrouvent a l'adresse suivante.
+set "FEEDS=cam-01=http://%SELF%:8101|http://%PC2_IP%:8101|http://%CAM3_HOST%:8101,cam-02=http://%PC2_IP%:8102|http://%SELF%:8102|http://%CAM3_HOST%:8102,cam-03=http://%CAM3_HOST%:8103|http://%SELF%:8103|http://%PC2_IP%:8103"
+set "SNAP=cam-01=http://127.0.0.1:8101/snapshot.jpg|http://%PC2_IP%:8101/snapshot.jpg|http://%CAM3_HOST%:8101/snapshot.jpg,cam-02=http://%PC2_IP%:8102/snapshot.jpg|http://127.0.0.1:8102/snapshot.jpg|http://%CAM3_HOST%:8102/snapshot.jpg,cam-03=http://%CAM3_HOST%:8103/snapshot.jpg|http://127.0.0.1:8103/snapshot.jpg|http://%PC2_IP%:8103/snapshot.jpg"
+rem  Donnes aux fenetres par l'environnement : un "|" dans la ligne "start" serait
+rem  pris pour un tube par cmd.
+set "VITE_CAMERA_FEEDS=%FEEDS%"
+set "SNAPSHOT_URLS=%SNAP%"
 
 echo PC2 (Amin)  = %PC2_IP%
 if defined PC3_IP (echo PC3 ^(Donia^) = %PC3_IP%) else (echo PC3 ^(Donia^) = absente : edge-3 / cam-03 tourne sur CE PC)
@@ -53,8 +60,8 @@ call "%~dp0_mosquitto.bat" || exit /b 1
 
 echo Lancement des fenetres...
 %START% "DEMO 1 - API" cmd /k "cd /d "%ROOT%\cloud-api" & set "MQTT_ENABLED=true" & .venv\Scripts\python.exe -m uvicorn alerts_api.main:create_app --factory --port 8000"
-%START% "DEMO 2 - Dashboard" cmd /k "cd /d "%ROOT%\dashboard" & set "VITE_CAMERA_FEEDS=%FEEDS%" & npm run dev -- --host 0.0.0.0"
-%START% "DEMO 3 - Fog-hub" cmd /k "cd /d "%ROOT%\fog-hub" & set "SNAPSHOT_URLS=%SNAP%" & "%PY%" run_hub.py --zones-dir ..\fog-edge\config\epfl"
+%START% "DEMO 2 - Dashboard" cmd /k "cd /d "%ROOT%\dashboard" & npm run dev -- --host 0.0.0.0"
+%START% "DEMO 3 - Fog-hub" cmd /k "cd /d "%ROOT%\fog-hub" & "%PY%" run_hub.py --zones-dir ..\fog-edge\config\epfl"
 %START% "DEMO 4 - Moniteur MQTT" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\mqtt_monitor.py"
 if not defined DEMO_DRYRUN timeout /t 5 /nobreak >nul
 %START% "DEMO 5 - Noeud edge-1" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node edge-1 --backup cam-02 cam-03 --loop --pose --stream-host 0.0.0.0 %CPU_OPT%"

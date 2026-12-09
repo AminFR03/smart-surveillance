@@ -37,14 +37,18 @@ if defined PC1_OK (
 
 %START% "DEMO - Noeud %NODE%" cmd /k "cd /d "%ROOT%\fog-edge" & "%PY%" simulation\node.py --node %NODE% --backup %BACKUP% --loop --pose --mqtt-host %PC1_IP% --stream-host 0.0.0.0"
 echo Le noeud %NODE% est lance dans une nouvelle fenetre (Ctrl+C pour l'arreter).
-rem  Images cles du hub de secours : sa propre camera en local, les autres via le PC1
+rem  Images cles du hub de secours : sa propre camera en local, les autres via le PC1.
+rem  Puis les autres adresses ("|") : une camera reprise par un autre noeud est servie
+rem  chez lui, sur le meme port.
 set "H1=%PC1_IP%" & set "H2=%PC1_IP%" & set "H3=%PC1_IP%"
 if "%CAM%"=="cam-01" set "H1=127.0.0.1"
 if "%CAM%"=="cam-02" set "H2=127.0.0.1"
 if "%CAM%"=="cam-03" set "H3=127.0.0.1"
-set "HUB_SNAP=cam-01=http://%H1%:8101/snapshot.jpg,cam-02=http://%H2%:8102/snapshot.jpg,cam-03=http://%H3%:8103/snapshot.jpg"
+set "HUB_SNAP=cam-01=http://%H1%:8101/snapshot.jpg|http://%PC1_IP%:8101/snapshot.jpg|http://127.0.0.1:8101/snapshot.jpg,cam-02=http://%H2%:8102/snapshot.jpg|http://%PC1_IP%:8102/snapshot.jpg|http://127.0.0.1:8102/snapshot.jpg,cam-03=http://%H3%:8103/snapshot.jpg|http://%PC1_IP%:8103/snapshot.jpg|http://127.0.0.1:8103/snapshot.jpg"
+rem  Donne par l'environnement : un "|" dans la ligne "start" serait pris pour un tube.
+set "SNAPSHOT_URLS=%HUB_SNAP%"
 if "%HUB_SECOURS%"=="1" (
-  %START% "DEMO - Fog-hub de secours (%HUB_NODE%)" cmd /k "cd /d "%ROOT%\fog-hub" & set "SNAPSHOT_URLS=%HUB_SNAP%" & "%PY%" run_hub.py --hub-node %HUB_NODE% --priority %HUB_PRIORITY% --mqtt-host %PC1_IP% --zones-dir ..\fog-edge\config\epfl --outbox data\fog_hub_outbox-%HUB_NODE%.db"
+  %START% "DEMO - Fog-hub de secours (%HUB_NODE%)" cmd /k "cd /d "%ROOT%\fog-hub" & "%PY%" run_hub.py --hub-node %HUB_NODE% --priority %HUB_PRIORITY% --mqtt-host %PC1_IP% --zones-dir ..\fog-edge\config\epfl --outbox data\fog_hub_outbox-%HUB_NODE%.db"
   echo Fog-hub de secours %HUB_NODE% ^(priorite %HUB_PRIORITY%^) lance : en veille tant que le hub du PC1 marche.
 )
 if not defined CAM_PORT exit /b 0

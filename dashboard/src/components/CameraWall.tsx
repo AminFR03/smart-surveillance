@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import {
   CAMERA_FEEDS,
   checkHealth as defaultCheckHealth,
+  hostOf,
   isLocalOnly,
+  locateFeed,
   streamUrl,
   type CameraFeed,
   type CameraHealth,
@@ -29,7 +31,7 @@ export function CameraWall({
   useEffect(() => {
     let active = true;
     const poll = async () => {
-      const results = await Promise.all(feeds.map((feed) => checkHealth(feed)));
+      const results = await Promise.all(feeds.map((feed) => locateFeed(feed, checkHealth)));
       if (active) {
         setHealth(Object.fromEntries(feeds.map((feed, i) => [feed.id, results[i]])));
       }
@@ -67,6 +69,7 @@ interface CameraTileProps {
 function CameraTile({ feed, health, highlighted }: CameraTileProps) {
   const online = health?.online ?? false;
   const status = health === undefined ? "Connexion…" : online ? "En direct" : "Hors ligne";
+  const servedBy = online ? health?.servedBy : undefined;
 
   return (
     <figure
@@ -76,6 +79,7 @@ function CameraTile({ feed, health, highlighted }: CameraTileProps) {
       <figcaption>
         <span className="camera-name">{feed.id}</span>
         {highlighted && <span className="camera-alert">dans l'alerte</span>}
+        {servedBy && <span className="camera-moved">reprise par {hostOf(servedBy)}</span>}
         <span className={`camera-status${online ? " on" : ""}`}>
           {status}
           {online && health && health.fps > 0 ? ` · ${health.fps.toFixed(1)} i/s` : ""}
@@ -83,7 +87,7 @@ function CameraTile({ feed, health, highlighted }: CameraTileProps) {
       </figcaption>
       <div className="camera-view">
         {online ? (
-          <img src={streamUrl(feed)} alt={`Vidéo en direct de ${feed.id}`} />
+          <img src={streamUrl(feed, servedBy)} alt={`Vidéo en direct de ${feed.id}`} />
         ) : (
           <p className="camera-offline">
             {health === undefined

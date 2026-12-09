@@ -247,6 +247,14 @@ body {
   font-size: 0.75rem;
 }
 
+.camera-moved {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #f2a33a;
+  color: #14213d;
+  font-size: 0.75rem;
+}
+
 .camera-status {
   margin-left: auto;
   color: var(--muted);

@@ -76,7 +76,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--snapshots",
         default=env("SNAPSHOT_URLS", DEFAULT_SNAPSHOTS),
-        help="images clés : cam-01=http://...:8101/snapshot.jpg,cam-02=...",
+        help="images clés : cam-01=http://...:8101/snapshot.jpg,cam-02=... "
+        "(plusieurs adresses par caméra séparées par |, essayées dans l'ordre)",
     )
     parser.add_argument(
         "--fight-wrist-speed",
