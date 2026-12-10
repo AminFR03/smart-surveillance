@@ -1,3 +1,23 @@
+DEJA FAIT - NE PAS REFAIRE (mis a jour le 9 decembre 2026)
+=========================================================
+[FAIT] VM Azure creee par Terraform (denmarkeast, IP 9.205.251.23) + K3s
+[FAIT] ArgoCD installe, 7 applications Synced / Healthy (deploiement depuis GitHub main)
+[FAIT] Secrets Kubernetes crees (mots de passe dans C:\Users\MAHMOUD\.smart-surveillance\secrets.env)
+[FAIT] Secret ghcr-pull (token GitHub) : le cluster peut tirer les images privees
+[FAIT] Certificats HTTPS Let's Encrypt (dashboard, grafana, minio, mqtt)
+[FAIT] kubeconfig sur le PC : C:\Users\MAHMOUD\.kube\smart-surveillance-azure.yaml
+[FAIT] Bridge MQTT PC1 -> cloud teste (alertes des 3 PC recues dans le cloud)
+[FAIT] Grafana : connexion admin testee
+[FAIT] pgAdmin 4 : serveur "Azure - surveillance" enregistre (mot de passe sauvegarde),
+       table alerts lue (206 alertes)
+[FAIT] Demo 3 PC testee sur le Wi-Fi 192.168.0.x :
+       PC2 Amin = 192.168.0.175, PC3 Donia = 192.168.0.31 (deja dans demo-pc1-3pc.bat)
+
+A REFAIRE A CHAQUE DEMO : seulement les etapes ci-dessous.
+Nouveau reseau (maison, ecole...) ? En plus : allow-my-ip.ps1 (etape 9) pour
+kubectl / ArgoCD / pgAdmin / SSH, et les nouvelles IP des PC en demo 3 PC.
+
+
 DEMO COMPLETE, SEUL SUR LE PC1 (fog local + cloud Azure)
 =========================================================
 
@@ -41,12 +61,43 @@ MONTRER (dans cet ordre)
    - ouvrir Dashboards -> Smart Surveillance
 
 9. ARGOCD (facultatif, partie DevOps)
+   Nouveau reseau ? D'abord autoriser ton IP (kubectl, ArgoCD, pgAdmin, SSH) :
+      powershell -ExecutionPolicy Bypass -File C:\smart-surveillance\scripts\allow-my-ip.ps1
    a) Terminal 1 (le laisser ouvert) :
       $env:KUBECONFIG="$HOME\.kube\smart-surveillance-azure.yaml"; kubectl port-forward -n argocd svc/argocd-server 8080:443
    b) Terminal 2, copier le mot de passe :
       $env:KUBECONFIG="$HOME\.kube\smart-surveillance-azure.yaml"; [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((kubectl get secret -n argocd argocd-initial-admin-secret -o jsonpath="{.data.password}"))) | Set-Clipboard
    c) Ouvrir https://localhost:8080 (accepter l'avertissement), utilisateur admin, coller le mot de passe.
    d) Montrer les applications "Synced / Healthy", deployees depuis GitHub.
+
+
+PGADMIN 4 (voir la base PostgreSQL du cloud)
+--------------------------------------------
+   [FAIT] UNE SEULE FOIS (le serveur "Azure - surveillance" existe deja dans pgAdmin) :
+     Servers -> Register -> Server...
+       General    : Name = Azure - surveillance
+       Connection : Host = 127.0.0.1   Port = 15432
+                    Maintenance database = surveillance   Username = surveillance
+                    Password = POSTGRES_PASSWORD (voir b) ci-dessous), cocher "Save password"
+   A CHAQUE FOIS :
+     a) VM allumee (etape 2). Nouveau reseau ? lancer allow-my-ip.ps1 (etape 9).
+     b) Mot de passe (seulement si pgAdmin le redemande) :
+        (Select-String -Path "$HOME\.smart-surveillance\secrets.env" -Pattern '^POSTGRES_PASSWORD=').Line.Split('=',2)[1] | Set-Clipboard
+     c) Tunnel (laisser ce terminal OUVERT) :
+        $env:KUBECONFIG="$HOME\.kube\smart-surveillance-azure.yaml"; kubectl port-forward -n platform svc/postgresql 15432:5432
+     d) pgAdmin : double-clic sur "Azure - surveillance"
+        -> surveillance -> Schemas -> public -> Tables -> alerts
+        -> clic droit -> View/Edit Data -> All Rows
+     e) Requetes pour le jury (onglet Query, puis F5) :
+        -- dernieres alertes
+        SELECT event_type, severity, score, cameras, detected_at, received_at
+        FROM alerts ORDER BY received_at DESC LIMIT 20;
+        -- alertes par type et gravite
+        SELECT event_type, severity, count(*) AS nb
+        FROM alerts GROUP BY event_type, severity ORDER BY nb DESC;
+        -- delai moyen detection (fog) -> enregistrement (cloud), en secondes
+        SELECT round(avg(extract(epoch FROM received_at - detected_at))::numeric, 2) AS delai_moyen_s
+        FROM alerts;
 
 
 APRES
